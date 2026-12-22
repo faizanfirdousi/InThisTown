@@ -18,8 +18,9 @@ export function Composer({ town, onSent }: { town: Town; onSent: () => void }) {
   useEffect(() => { keep(text); }, [text]);
   const now = { ...S, ...set }, silent = !ways.paper && !ways.speech && !ways.notice;
   return <form className="announce" aria-label="Make a rule" onSubmit={async e => {
-    e.preventDefault(); setBusy(true); const settings = Object.fromEntries(Object.entries(set).filter(([k, v]) => v !== S[k as keyof typeof S]));
-    const bad = await send('api/announce', { text, ...ways, ...(Object.keys(settings).length ? { settings } : {}) }); setBusy(false); setError(bad ?? ''); if (!bad) { setText(''); setSet({}); onSent(); }
+    e.preventDefault(); setBusy(true); onSent(); // at once: whoever changes tabs while the server answers stays where they went
+     const settings = Object.fromEntries(Object.entries(set).filter(([k, v]) => v !== S[k as keyof typeof S]));
+    const bad = await send('api/announce', { text, ...ways, ...(Object.keys(settings).length ? { settings } : {}) }); setBusy(false); setError(bad ?? ''); if (!bad) { setText(''); setSet({}); }
   }}>
     <label htmlFor="text">Make a rule</label><textarea id="text" rows={2} maxLength={1000} required minLength={3} value={text} onChange={e => setText(e.target.value)} placeholder="Write anything you want the town to do" />
     {!text && !town.laws.length && <div className="tries"><span className="soft">Try one:</span>{EXAMPLES.map(x => <button type="button" key={x} onClick={() => setText(x)}>{x}</button>)}</div>}

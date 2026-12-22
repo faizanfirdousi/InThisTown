@@ -134,6 +134,10 @@ describe('rules change the town, and taking them back undoes it', () => {
     for (let i = 1; i < 10; i++) expect(t.describe(p)).toContain(`number ${i} `); const far = t.residents.find(x => x.job === 'farmer')!; far.heard.push({ law: 'L1', how: 'word of mouth', from: 'x', words: 'hats', day: 1 });
     t.announce({ ...decree, repeals: 'L1' }); expect(t.describe(p)).toMatch(/L1, day 1, by briefing, since taken back/); expect(t.describe(far)).not.toMatch(/taken back/);
   });
+  it('rumours don’t overtake the speech while the clerk is still reading', async () => {
+    const t = new Civilization({ seed: 7, size: 60, focus: 12 }); t.announce({ ...decree, speech: true, notice: true });
+    await t.step({ ...mind(), read: async () => { await new Promise(f => setTimeout(f, 30)); return { measures: [] }; } }, { atOnce: 16 }); expect(t.residents.filter(p => p.heard[0]?.how === 'speech').length).toBeGreaterThan(10);
+  });
   it('a shut door is news to whoever meant to go in', async () => {
     const t = new Civilization({ seed: 7, size: 60 }), p = t.residents.find(x => x.job === 'farmer')!; t.announce(decree); const clerk: Mind = { ...mind(() => ({ day: { morning: 'tavern', afternoon: 'tavern', evening: 'tavern' } })), read: async () => m({ kind: 'close_place', place: 'tavern' }) };
     await t.step(clerk); await t.step(clerk); expect(p.place).toBe('home'); expect(p.heard[0]?.from).toBe('a sign on the door');

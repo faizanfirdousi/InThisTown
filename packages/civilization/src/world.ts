@@ -224,7 +224,8 @@ export class Civilization {
   /* --------------------------------------------------------------------------- time passes */
   private nextJob(): Task | undefined {
     const unread = this.reading ? undefined : this.laws.find(l => !l.measures && l.ended === null); if (unread) return { kind: 'read', law: unread };
-    if (!this.writing && this.laws.every(l => l.measures || l.ended !== null)) { // the speech and the paper wait the few seconds until it is clear what a rule means. One writer at a time, so residents go on reacting meanwhile
+    if (this.reading) return undefined; // the few seconds until it is clear what a rule means, so that the speech isn't overtaken by rumours
+    if (!this.writing) { // one writer at a time, so residents go on reacting meanwhile
       const speaker = this.forSpeech.length ? this.residents.find(p => p.job === 'official' && !p.jailed) : undefined, editor = this.residents.find(p => p.job === 'editor' && !p.jailed);
       if (speaker) return { kind: 'speech', who: speaker, task: this.speechTask(speaker) };
       if (editor && (this.forPaper.length || (this.slot === 2 && !this.nightPaper && this.thoughts >= this.focus / 2))) return { kind: 'paper', who: editor, task: this.paperTask(editor) };

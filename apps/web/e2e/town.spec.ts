@@ -7,12 +7,13 @@ const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: t
 test('a rule starts spreading at once, and people can be read', async ({ page }, info) => {
   await page.goto('/'); await expect(page.getByText('aren’t AI')).toBeVisible();
   const text = `Nobody may whistle after dark (${info.project.name})`; await rule(page).fill(text); await page.getByRole('button', { name: 'Announce it' }).click();
-  await expect(rule(page)).toHaveValue(''); await tab(page, 'Rules'); const law = page.locator('.law', { hasText: text }); await expect(law).toContainText('told by your office'); await expect(law).toContainText('heard the speech', { timeout: 10_000 });
+  await expect(rule(page)).toHaveValue(''); await tab(page, 'Rules'); const law = page.locator('.law', { hasText: text }); await expect(law).toContainText('told by your office'); await expect(law).toContainText(/heard (the speech|it from someone)/, { timeout: 10_000 }); // which comes first is up to the town
   await tab(page, 'Paper'); await expect(page.locator('.edition').first()).toBeVisible();
   await tab(page, 'Live'); await expect(page.locator('.voice').first()).toBeVisible(); await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
   await page.locator('.voice .quiet').first().click(); await expect(page.locator('#who')).toContainText('Every rule they remember');
 });
 test('a rule says what it changes, and removing it puts that back', async ({ page }, info) => {
+  await page.route('**/api/announce', async r => { await new Promise(f => setTimeout(f, 800)); await r.continue(); }); // a slow server must not pull anyone back to another tab
   await page.goto('/'); const text = `The tavern is closed (${info.project.name})`; await rule(page).fill(text); await page.getByRole('button', { name: 'Announce it' }).click(); await tab(page, 'Rules');
   const law = page.locator('.law', { hasText: text }); await expect(law).toContainText('The tavern is closed', { timeout: 10_000 }); await expect(law.locator('.changes li')).toHaveText('The tavern is closed', { timeout: 10_000 });
   await law.getByRole('button', { name: 'Remove this rule' }).click(); await expect(law).toContainText('removed on day'); await expect(law.getByRole('button', { name: 'Remove this rule' })).toHaveCount(0);
