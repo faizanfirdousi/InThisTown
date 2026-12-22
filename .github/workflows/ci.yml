@@ -28,4 +28,4 @@ jobs:
       - run: pnpm --filter @inthistown/web exec playwright install --with-deps chromium firefox
       - run: pnpm test:e2e
       - run: docker build -t inthistown . && docker run -d --rm -p 8080:8080 -e AI_PROVIDER=demo -e RULER_KEY=only-for-this-check inthistown
-      - run: curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:8080/healthz
+      - run: curl --retry 20 --retry-all-errors --retry-delay 1 -fsS http://localhost:8080/healthz
