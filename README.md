@@ -120,3 +120,7 @@ An earlier version without AI, called the Lab, is still here in `packages/engine
 - The automatic tests use scripted people. They show that the town works, not that the AI people are realistic.
 
 Built with the help of AI coding tools.
+
+## Licence
+
+[MIT](LICENSE). Use it, change it and share it, as long as you keep the copyright notice.
