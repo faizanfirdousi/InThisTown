@@ -1,0 +1,12 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log
+.env*
+.DS_Store
+data/
+data-demo/
+.terraform/
+*.tfstate*
+*.tfvars

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Govern one town</title>
+<meta name="claude:search" content="A town simulator where you act as the government. About 240 simulated adults work, spend, make friends, steal, protest and die while you change policies such as working days, rituals, tax, police and accountability. A second identical town keeps ordinary policies for comparison, and a theory tester runs many paired towns. Shows an illustrated town map, sliders, line charts and life stories. Also called an agent-based model, policy sandbox or society simulator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12171a);--ink:light-dark(#17211b,#eef2ec);--soft:light-dark(#55605a,#a9b4ad);--line:light-dark(#d9ded9,#2f383b);--panel:light-dark(#f1f4ef,#1b2225);--you:light-dark(#cf3518,#f0694a);--ctl:light-dark(#858c88,#8e9894);--inv:light-dark(#fff,#12171a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;font-weight:800}h2{font-size:24px}h3{font-size:17px}p{margin:0}
+button,select{font:600 16px/1.2 Overpass,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true],button[aria-selected=true],.go{background:var(--ink);color:var(--inv);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--you);outline-offset:2px}
+.soft{color:var(--soft)}.num{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1.5px solid var(--line);padding:8px 16px}
+.bar{display:flex;gap:8px;align-items:center;max-width:1400px;margin:auto}
+.bar h1{font-size:20px;flex:1}.bar h1 span{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1.5px;padding:8px 11px;font-size:15px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+#play{width:76px;padding:8px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:1400px;margin:8px auto 0}
+.stats div{line-height:1.15}.stats b{display:block;font-size:clamp(19px,5vw,26px);font-weight:800}.stats span{font-size:13px;color:var(--soft);display:block}
+</style>
+<header class="top">
+ <div class="bar"><h1>Bellmere<span id="when" class="num"></span></h1>
+  <button id="play" class="go">Pause</button>
+  <div class="seg" role="group" aria-label="Speed"><button data-sp="0.5">Slow</button><button data-sp="4" aria-pressed="true">Mid</button><button data-sp="30">Fast</button></div></div>
+ <div class="stats num" id="stats"></div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr);max-width:1400px;margin:auto}
+#map{display:block;width:100%;height:clamp(270px,42vh,480px);background:#8db873;cursor:pointer}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 16px;font-size:14px;color:var(--soft)}
+.key i{display:inline-block;width:10px;height:14px;border-radius:5px;margin-right:6px;vertical-align:-2px;border:1px solid #0005}
+.tabs{display:flex;gap:6px;padding:8px 16px 12px;overflow-x:auto}.tabs button{flex:1 0 auto;padding:8px 12px}
+section{padding:8px 16px 40px}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,1fr) 420px;gap:0 24px;padding-right:16px}#s-decide{grid-column:2;grid-row:1/span 4;display:block!important;padding:16px 0 40px}#t-decide{display:none}.left{grid-column:1}#map{height:clamp(340px,48vh,560px)}}
+</style>
+<main>
+<div class="left">
+ <canvas id="map" role="img" aria-label="Map of the town with every resident. Tap a person to read their life."></canvas>
+ <div class="key"><span><i style="background:#fff"></i>Coping</span><span><i style="background:#f5b727"></i>Strained</span><span><i style="background:#d63216"></i>Protesting</span><span><i style="background:#20407a"></i>Police</span><span>Tap anyone to read their life</span></div>
+ <div class="tabs" role="tablist"><button role="tab" id="t-decide" data-t="decide">Decide</button><button role="tab" data-t="results">Results</button><button role="tab" data-t="news">News</button><button role="tab" data-t="test">Test</button></div>
+</div>
+
+<style>
+.pre{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px}.pre button{padding:8px 12px;font-size:15px}
+fieldset{border:0;padding:0;margin:26px 0 0}legend{font-weight:800;font-size:19px;padding:0 0 4px}
+.ctl{padding:10px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center}
+.ctl label{font-weight:600}.ctl output{font-weight:800;font-size:19px;text-align:right}.ctl small{grid-column:1/-1;font-size:14px;color:var(--soft)}
+.ctl.off output{color:var(--you)}
+input[type=range]{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--you)}
+input[type=checkbox]{appearance:none;width:56px;height:32px;border-radius:16px;background:var(--ctl);position:relative;margin:6px 0;cursor:pointer}
+input[type=checkbox]::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;left:4px;top:4px;transition:left .15s}
+input[type=checkbox]:checked{background:var(--ink)}input[type=checkbox]:checked::after{left:28px;background:var(--inv)}
+</style>
+<section id="s-decide"><h2>Your decisions</h2><p class="soft">Changes start the next day. An identical town next door keeps the ordinary rules, so you can see what you caused.</p>
+ <div class="pre" id="presets"></div><div id="controls"></div></section>
+
+<div class="left">
+<style>
+.say{font-size:20px;font-weight:600;line-height:1.35;margin:10px 0 4px}
+.legend{display:flex;gap:18px;font-size:14px;margin:10px 0}.legend i{display:inline-block;width:20px;height:3px;vertical-align:4px;margin-right:6px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:26px 24px}
+.ch svg{display:block;width:100%;height:120px;touch-action:pan-y}.ch p{font-size:14px;color:var(--soft)}.ch .v{color:var(--ink);font-weight:800;font-size:18px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+summary{cursor:pointer;font-weight:600;min-height:44px;padding-top:10px}
+</style>
+<section id="s-results"><h2>What your rule is doing</h2><p class="say" id="say"></p>
+ <div class="legend"><span><i style="background:var(--you)"></i>Your town</span><span><i style="background:var(--ctl)"></i>Ordinary town</span></div>
+ <div class="charts" id="charts"></div>
+ <details><summary>All figures as a table</summary><div class="scroll"><table id="tab"></table></div></details></section>
+
+<style>
+.who{background:var(--panel);border-radius:10px;padding:16px;margin:0 0 20px}.who ol,.feed{list-style:none;margin:10px 0 0;padding:0}.who li{padding:6px 0;border-top:1px solid var(--line)}
+.tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 18px;margin:12px 0}.tr span{font-size:14px;display:block}.tr i{display:block;height:6px;border-radius:3px;background:var(--line)}.tr i b{display:block;height:100%;border-radius:3px;background:var(--ink)}
+.feed button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 0;font-weight:400;line-height:1.4;background:none}.feed small,.who small{color:var(--soft);font-size:14px}.feed .big{font-weight:800}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+</style>
+<section id="s-news"><div class="who" id="who"></div><h2>Town news</h2>
+ <div class="row" id="filters"></div><p class="soft" id="tally"></p><ul class="feed" id="feed"></ul></section>
+
+<style>
+.q{display:grid;gap:12px;margin:14px 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}.q label{font-size:14px;color:var(--soft)}.q select{width:100%;margin-top:3px;display:block}
+progress{width:100%;height:10px;accent-color:var(--you)}
+.lev{margin-top:18px}.lev svg{display:block;width:100%;height:54px}.lev b{white-space:nowrap}.lev div{display:flex;justify-content:space-between;gap:12px}
+#limits li{margin:6px 0}
+</style>
+<section id="s-test"><h2>Test a theory</h2><p class="soft">One town is only a story. This runs 20 pairs of towns, each pair with identical people and luck and one difference in policy. It then repeats everything with a key assumption weaker and stronger.</p>
+ <div class="q"><label>If the town has<select id="q-pol"></select></label><label>then this<select id="q-met"></select></label><label>will<select id="q-dir"><option value="1">go up</option><option value="-1">go down</option></select></label><label>after<select id="q-yr"><option value="360">1 year</option><option value="720">2 years</option></select></label><label>Assumption to stress<select id="q-ass"></select></label></div>
+ <button class="go" id="run">Run 120 towns</button> <progress id="prog" max="1" value="0" hidden></progress>
+ <div id="verdict" aria-live="polite"></div>
+ <h2 style="margin-top:40px">Assumptions in your live town</h2><p class="soft">These numbers are guesses about human nature, not measurements. Changing one restarts Bellmere from day one with your current policies.</p><div id="assume"></div>
+ <button id="newtown" style="margin-top:14px">Start again with new people</button>
+ <h2 style="margin-top:40px">What this can't tell you</h2><ul id="limits"><li>Results show what follows from the rules in the model. They don't predict a real country.</li><li>Everyone is an adult. There are no children, and new people only arrive by moving in.</li><li>Each person weighs need, greed, anger and conscience against the risk of being caught. No AI model writes their thoughts.</li><li>Sexual violence is counted, because impunity and silence are part of how power fails, but it never appears in named stories.</li><li>Crime is set higher than in real towns so patterns show up among 240 people.</li></ul></section>
+</div>
+</main>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body></html>

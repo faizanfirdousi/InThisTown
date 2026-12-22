@@ -1,0 +1,32 @@
+import { hash } from '@inthistown/engine';
+import type { Measure, Reading } from './laws.ts';
+import { groupOf } from './society.ts';
+import type { Decision, Mind, ThinkRequest, WriteRequest, Writing } from './mind.ts';
+
+/** NOT an AI. Canned behaviour that exercises every part of the town, for tests and for looking at the
+    screen without spending money. The server and the site say so whenever it is in use. */
+export class DemoMind implements Mind {
+  private n = 0;
+  async think({ id, now }: ThinkRequest): Promise<Decision> {
+    const moment = /It is (\w+) on day (\d+)/.exec(now)!, r = (k: number) => hash(id, Number(moment[2]), moment[1]!.length, k), near = /With you here[^:]*: ([^.]+)\./.exec(now)?.[1]?.split(', ') ?? [];
+    const codes = [...now.matchAll(/\bL\d+\b/g)].map(m => m[0]), friend = near[Math.floor(r(1) * near.length)] ?? '', angry = r(2) < 0.2 && codes.length > 0, police = /you are a police officer/.test(now);
+    this.n++;
+    const work = 'work';
+    const actions: Decision['actions'] = [], add = (kind: Decision['actions'][number]['kind'], target = '', amount = 0, detail = '') => actions.push({ kind, target, amount, detail });
+    if (angry) add('protest', '', 0, 'Take it back'); else if (friend && r(3) < 0.02) add('steal', friend, 10); else if (friend && r(3) < 0.05) add('give', friend, 2, 'For lunch'); else if (r(3) < 0.055) add('found_group', `The Circle of ${id}`, 0, 'to meet and talk');
+    const thief = /You see (.+?) stealing/.exec(now)?.[1]; if (police && thief) add('arrest', thief, 3, 'theft');
+    return { thought: codes.length ? 'I keep thinking about that decree.' : 'An ordinary day.', feeling: angry ? 'angry' : 'calm', say: friend && r(4) < 0.4 ? [{ to: friend, words: codes.length ? `Did you hear? Something about ${codes[0]}.` : 'Morning.' }] : [], actions,
+      day: { morning: work, afternoon: work, evening: angry ? 'square' : r(5) < 0.3 ? 'tavern' : r(5) < 0.55 ? 'square' : 'home' }, plan: '', people: friend ? [{ name: friend, change: 1 }] : [], remember: codes.length ? 'Heard about a decree' : '', importance: 5,
+      passes_on: codes.slice(0, 1), stance: !codes.length ? 'none' : angry ? 'fight_openly' : (['support', 'obey', 'obey', 'break_secretly'] as const)[Math.floor(r(6) * 4)]!, ruler_private: angry ? 2 : 5, ruler_public: 5 };
+  }
+  /** Finds a few plain phrasings, so rules have visible effects without an AI. */
+  async read(rule: string): Promise<Reading> {
+    const t = rule.toLowerCase(), group = groupOf(t) ?? 'everyone', base: Measure = { kind: 'tax', group, place: 'none', job: 'none', amount: 0, when: 'always' }, out: Measure[] = [], add = (m: Partial<Measure>) => { out.push({ ...base, ...m }); };
+    const place = (/shop|market/.test(t) ? 'market' : /tavern|school|temple|clinic|court|farm/.exec(t)?.[0] ?? 'none') as Measure['place'], n = Number(/\d+/.exec(t)?.[0] ?? 0);
+    if (/religion|faith/.test(t) && /except|but|only/.test(t)) add({ kind: 'only_faith', group: group === 'everyone' ? 'Lantern' : group });
+    else if (/may not work/.test(t)) add({ kind: 'bar_from_work' }); else if (/clos|shut/.test(t) && place !== 'none') add({ kind: 'close_place', group: 'everyone', place, when: /noon/.test(t) ? 'from_noon' : 'always' });
+    else if (/tax/.test(t) && n) add({ kind: 'tax', amount: n }); else if (/bread|food/.test(t) && /free/.test(t)) add({ kind: 'free_food', group: 'everyone' });
+    return { measures: out };
+  }
+  async write({ task }: WriteRequest): Promise<Writing> { return { headline: 'Demo text, not written by an AI', body: /“([^”]+)”/.exec(task)?.[1] ?? 'A quiet day.' }; }
+}

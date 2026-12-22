@@ -1,0 +1,2 @@
+export const FIRST = 'Asha Bram Cleo Dov Esme Farid Greta Hugo Ines Jonas Kaya Lior Mira Nils Oona Pavel Quinn Rosa Silas Tara Umar Vera Wren Yusuf Zola Anya Bruno Dalia Emil Freya Goran Hana Ivo Juno Kiran Lena Marek Nadia Otis Priya Remy Sana Theo Uma Viktor Willa Yara Zane'.split(' ');
+export const LAST = 'Alder Birch Calder Dunmore Eastley Fenn Garrow Holt Ives Kestrel Lark Marsh Norcott Oakes Penhale Quill Rook Sedge Thorne Upwell Vale Wick Yarrow'.split(' ');

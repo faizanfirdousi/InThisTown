@@ -1,0 +1,22 @@
+{
+  "name": "inthistown",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.29.3",
+  "scripts": {
+    "start": "pnpm build && node --env-file-if-exists=.env apps/server/src/main.ts",
+    "demo": "pnpm build && AI_PROVIDER=demo DATA_DIR=data-demo node apps/server/src/main.ts",
+    "ask": "node --env-file-if-exists=.env apps/server/src/try.ts",
+    "dev": "pnpm --filter @inthistown/web dev",
+    "build": "pnpm --filter @inthistown/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @inthistown/web test:e2e",
+    "patterns": "node packages/engine/scripts/patterns.ts",
+    "check": "pnpm typecheck && pnpm test && pnpm test:e2e"
+  }
+}
