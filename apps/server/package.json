@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/main.ts",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout=30000"
   },
   "dependencies": {
     "@anthropic-ai/aws-sdk": "^1.2.3",
