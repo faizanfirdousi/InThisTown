@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./forms": "./src/forms.ts" },
   "scripts": { "typecheck": "tsc -p .", "test": "vitest run --testTimeout=30000" },
   "dependencies": { "@inthistown/engine": "workspace:*", "zod": "^4.6.7" },
   "devDependencies": { "@types/node": "^26.6.12", "typescript": "^7.1.2", "vitest": "^5.1.2" }

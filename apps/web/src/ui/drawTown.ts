@@ -1,4 +1,4 @@
-/* The map. It only reads the town: switching it off would change no result (PRD U4). */
+/* The map. It only reads the town: switching it off would change no result. */
 import { hash } from '@inthistown/engine';
 
 /** What the map needs to know about a person. Both the AI town and the Lab can provide it. */

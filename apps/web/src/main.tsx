@@ -1,3 +1,4 @@
+import '@fontsource-variable/newsreader';
 import '@fontsource-variable/overpass';
 import './styles.css';
 import './town/town.css';

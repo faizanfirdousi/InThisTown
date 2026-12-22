@@ -15,7 +15,7 @@ import { Keeper } from '../src/keeper.ts';
 import { local } from '../src/local.ts';
 import { nvidia } from '../src/nvidia.ts';
 import { Store } from '../src/store.ts';
-import { townView } from '../src/view.ts';
+import { personView, townView } from '../src/view.ts';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'town-')), town = { seed: 5, size: 30 }, decree = { text: 'Bread is free on Mondays.', paper: true, speech: false, notice: false };
 const good: Decision = { thought: 'Hm.', feeling: 'calm', say: [], actions: [], day: { morning: 'home', afternoon: 'home', evening: 'home' }, plan: '', people: [], remember: '', importance: 1, passes_on: [], stance: 'none', ruler_private: 5, ruler_public: 5 };
@@ -35,9 +35,9 @@ describe('the town survives', () => {
   });
   it('a crash halfway through thinking, without paying for the same thoughts again', async () => {
     const dir = folder(); let calls = 0;
-    const out: Mind = { think: async r => { if (++calls > 20) throw new MindStopped('gone'); return new DemoMind().think(r); }, write: r => new DemoMind().write(r), read: r => new DemoMind().read(r) };
+    const out: Mind = { think: async r => { if (++calls > 20) throw new MindStopped('gone'); return new DemoMind().think(r); }, write: r => new DemoMind().write(r), read: r => new DemoMind().read(r), answer: r => new DemoMind().answer(r), vote: r => new DemoMind().vote(r) };
     const a = new Keeper(new Store(dir), out, town, 1); await a.moment(); expect(a.status).toBe('stopped'); expect(a.town.slot).toBe(0);
-    let again = 0; const b = new Keeper(new Store(dir), { think: async r => { again++; return new DemoMind().think(r); }, write: r => new DemoMind().write(r), read: r => new DemoMind().read(r) }, town, 1);
+    let again = 0; const b = new Keeper(new Store(dir), { think: async r => { again++; return new DemoMind().think(r); }, write: r => new DemoMind().write(r), read: r => new DemoMind().read(r), answer: r => new DemoMind().answer(r), vote: r => new DemoMind().vote(r) }, town, 1);
     await b.moment(); expect(again).toBe(10); expect(b.town.slot).toBe(1);
   });
   it('a town from an older version is put away, and a new one begins', () => {
@@ -45,14 +45,57 @@ describe('the town survives', () => {
     expect(new Keeper(new Store(dir), new DemoMind(), town, 1).town.day).toBe(1); expect(readdirSync(dir).filter(f => /^town-.*jsonl$/.test(f)).length).toBe(1);
   });
   it('pausing in the middle of a moment, and a decree that doesn’t wait for slow thinkers', async () => {
-    const slow: Mind = { think: async r => { await new Promise(f => setTimeout(f, 15)); return new DemoMind().think(r); }, write: r => new DemoMind().write(r), read: r => new DemoMind().read(r) }, k = new Keeper(new Store(folder()), slow, town, 1, 2);
+    const slow: Mind = { think: async r => { await new Promise(f => setTimeout(f, 15)); return new DemoMind().think(r); }, write: r => new DemoMind().write(r), read: r => new DemoMind().read(r), answer: r => new DemoMind().answer(r), vote: r => new DemoMind().vote(r) }, k = new Keeper(new Store(folder()), slow, town, 1, 2);
     k.play(); await new Promise(f => setTimeout(f, 40)); const t0 = Date.now(); k.announce(decree); expect(Date.now() - t0).toBeLessThan(15); expect(k.town.laws.length).toBe(1);
     k.pause(); await new Promise(f => setTimeout(f, 60)); expect(k.status).toBe('paused'); expect(k.town.slot).toBe(0); const n = k.town.thoughts; expect(n).toBeGreaterThan(0); expect(n).toBeLessThan(30);
     await k.moment(); expect(k.town.slot).toBe(1); await k.close();
   });
-  it('being replaced: the old town is put away, not deleted', async () => {
-    const dir = folder(), k = new Keeper(new Store(dir), new DemoMind(), town, 1); await k.moment(); await k.replace({ seed: 9, size: 12 });
-    expect(k.town.people.length).toBe(12); expect(readdirSync(dir).filter(f => /^town-.*jsonl$/.test(f)).length).toBe(1);
+  it('a new town beside it, with the old one still there', async () => {
+    const dir = folder(), k = new Keeper(new Store(dir), new DemoMind(), town, 1); await k.moment(); const was = picture(k); await k.replace({ seed: 9, size: 12 });
+    expect(k.town.people.length).toBe(12); expect(await k.open('main')).toBeNull(); expect(picture(k)).toBe(was);
+  });
+});
+
+describe('what the ruler knows', () => {
+  it('leaves out every secret unless asked for', async () => {
+    const k = new Keeper(new Store(folder()), new DemoMind(), { seed: 5, size: 60 }, 1); k.announce({ ...decree, text: 'Every religion except Christianity is banned' }); k.announce({ ...decree, text: 'Shops pay a tax of 40%' }); for (let i = 0; i < 9; i++) await k.moment();
+    const p = k.town.residents.find(x => x.faith === 'Islam')!; p.hides = true; p.thought = 'A SECRET THOUGHT';
+    const o = { ai: 'demo', budget: null }, some = townView(k, o, false), all = townView(k, o, true), one = personView(k.town, p.id, false)!;
+    expect(JSON.stringify([some, one])).not.toMatch(/SECRET THOUGHT|I keep thinking/); expect(some.people[p.id]!.faith).toBe('no known faith'); expect(one.faith).toBe('no known faith'); expect([some.stats.priv, some.people[3]!.priv, one.priv, some.history[2]!.priv]).toEqual([null, null, null, null]); expect(some.laws.every(l => !Object.keys(l.stances).length)).toBe(true);
+    expect(all.people[p.id]!.faith).toBe('Islam'); expect(JSON.stringify(k.town.people.map(x => personView(k.town, x.id, false)))).not.toContain('Falls in love'); expect(all.cases.some(c => c.truth)).toBe(true); expect(some.cases.every(c => !c.truth)).toBe(true);
+  });
+  it('previews a decree without touching the town, and announcing it then needs no clerk', async () => {
+    let read = 0; const k = new Keeper(new Store(folder()), { think: r => new DemoMind().think(r), write: r => new DemoMind().write(r), answer: r => new DemoMind().answer(r), vote: r => new DemoMind().vote(r), read: r => { read++; return new DemoMind().read(r); } }, { seed: 5, size: 60 }, 1), was = picture(k);
+    const p = await k.preview('Shops pay a tax of 20%'); expect(picture(k)).toBe(was); expect(p.does[0]).toMatch(/20%/); expect(p.who[0]).toMatch(/Officials go/); k.announce({ ...decree, text: 'Shops pay a tax of 20%', reading: p.reading }); expect(k.town.shopTax?.rate).toBe(20); await k.moment(); expect(read).toBe(1);
+  });
+});
+
+describe('the time machine', () => {
+  it('goes back to just before a rule, and leaves the original as it was', async () => {
+    const dir = folder(), k = new Keeper(new Store(dir), new DemoMind(), town, 1); await k.moment(); await k.moment(); k.announce(decree); for (let i = 0; i < 4; i++) await k.moment(); const was = picture(k);
+    expect(await k.copy({ at: 'law', law: 'L1' }, 'Without it')).toBeNull(); expect(k.town.laws.length).toBe(0); expect([k.town.day, k.town.slot]).toEqual([1, 2]); expect(k.status).toBe('paused');
+    k.announce({ ...decree, text: 'Bread costs double.' }); await k.moment(); const c = k.compare('main')!; expect(c.rules).toEqual({ a: ['“Bread costs double.”'], b: ['“Bread is free on Mondays.”'] }); expect([c.day, c.slot, c.behind]).toEqual([2, 0, true]); expect(c.split).toEqual({ day: 1, slot: 2 }); expect(c.people.length).toBe(30);
+    const p = k.lives('main', c.people[0]!.id)!; expect(p.a.life.every(e => e.day >= 1)).toBe(true); const copy = picture(k);
+    expect(k.catchUp('main')).toBeNull(); await expect.poll(() => k.status + k.time, { timeout: 15_000 }).toBe('paused6'); expect(k.compare('main')!.behind).toBe(false); expect(k.catchUp('main')).toMatch(/already/);
+    expect(await k.open('main')).toBeNull(); expect(picture(k)).toBe(was); const again = new Keeper(new Store(dir), new DemoMind(), town, 1); expect(picture(again)).toBe(was); expect(await again.open('t1')).toBeNull(); expect(picture(again)).not.toBe(copy); expect(again.time).toBe(6); await k.close();
+  }, 30_000);
+  it('goes back to a day, copies while people are thinking, and refuses what isn’t there', async () => {
+    const k = new Keeper(new Store(folder()), new DemoMind(), town, 1); for (let i = 0; i < 7; i++) await k.moment(); expect(await k.copy({ at: 'day', day: 2 }, 'Day two')).toBeNull(); expect([k.town.day, k.town.slot]).toEqual([2, 0]); expect(k.compare('main')!.people[0]!.apart).toBe(0);
+    expect(await k.copy({ at: 'day', day: 9 }, 'x')).toMatch(/no such day/); expect(await k.copy({ at: 'law', law: 'L1' }, 'x')).toMatch(/no such day/); expect(await k.open('t7')).toMatch(/no such town/); expect(k.compare('t1')).toBeNull();
+    k.play(); await new Promise(f => setTimeout(f, 5)); expect(await k.copy({ at: 'now' }, 'Now')).toBeNull(); expect(k.running).toBe(false); expect(k.compare('t1')!.people.every(p => p.apart === 0)).toBe(true); await k.close();
+  });
+  it('the AI votes with one of the options it is given', async () => {
+    const { mind } = claude(fake(() => reply('{"reason":"Too harsh.","choice":"block"}'))); const r = { persona: 'YOU ARE A', now: 'Morning', question: 'How do you vote?', options: ['approve', 'block'] }; expect(await mind.vote(r)).toEqual({ reason: 'Too harsh.', choice: 'block' });
+    await expect(claude(fake(() => reply('{"reason":"","choice":"perhaps"}'))).mind.vote(r)).rejects.toThrow(/No usable answer/);
+  });
+});
+
+describe('asking people', () => {
+  it('uses what that person knows, and changes nothing', async () => {
+    const seen: string[] = [], asked: Mind = { think: r => new DemoMind().think(r), write: r => new DemoMind().write(r), read: r => new DemoMind().read(r), answer: async r => { seen.push(r.persona + r.now + r.question); return { answer: 'Hm.', unsaid: 'Much.' }; }, vote: r => new DemoMind().vote(r) };
+    const dir = folder(), k = new Keeper(new Store(dir), asked, town, 1); await k.moment(); const before = picture(k), lines = readFileSync(join(dir, 'town.jsonl'), 'utf8');
+    expect(await k.ask(3, 'Why?', [], true)).toEqual({ answer: 'Hm.', unsaid: 'Much.' }); expect(seen[0]).toContain(k.town.people[3]!.name); await k.ask(null, 'How is work?', []); expect(seen[1]).toMatch(/keeper of Bellmere/);
+    expect(picture(k)).toBe(before); expect(readFileSync(join(dir, 'town.jsonl'), 'utf8')).toBe(lines); await expect(k.ask(999, 'Hello', [])).rejects.toThrow(RangeError); expect(k.asking).toBe(false);
   });
 });
 
@@ -135,4 +178,23 @@ describe('the server', () => {
     const v = townView(keeper, { ai: 'demo', budget: null }).laws[0]!; expect(Object.values(v.by).reduce((a, b) => a + b, 0) + v.unaware).toBe(keeper.town.residents.length); expect(v.by.paper).toBeGreaterThan(0);
     expect(readFileSync(new URL('../src/http.ts', import.meta.url), 'utf8')).toContain("frame-ancestors 'none'");
   });
+});
+
+it('a new town is opened again exactly as it was', () => {
+  const dir = folder(), a = new Keeper(new Store(dir), new DemoMind(), { seed: 5, size: 60 }, 1), b = new Keeper(new Store(dir), new DemoMind(), { seed: 5, size: 60 }, 1);
+  expect(b.town.people.map(p => [p.name, p.faith])).toEqual(a.town.people.map(p => [p.name, p.faith])); expect(b.town.config.faiths).toBeUndefined();
+});
+
+describe('fast forward', () => {
+  const until = async (f: () => boolean) => { for (let i = 0; i < 400 && !f(); i++) await new Promise(r => setTimeout(r, 25)); expect(f()).toBe(true); };
+  it('passes days without asking the AI, stops by itself, and reads back the same', async () => {
+    const dir = folder(), ai = new DemoMind(); let asked = 0; for (const k of ['think', 'write', 'vote'] as const) (ai as any)[k] = async () => { asked++; throw new Error('no'); };
+    const k = new Keeper(new Store(dir), ai, { seed: 5, size: 60, focus: 12 }, 1); k.announce({ ...decree, text: 'Shops pay a tax of 40%' }); void k.fast(3); expect(k.fastTo).toBe(4); k.play(); await until(() => k.fastTo === 0 && k.status === 'paused');
+    expect([k.town.day, k.town.slot, k.running, asked]).toEqual([4, 0, false, 0]); expect(k.message).toContain('day 4'); expect(k.town.levy.cases.some(c => c.stage === 'done' && c.report)).toBe(true); expect(k.town.papers.length).toBeGreaterThan(2);
+    const again = new Keeper(new Store(dir), ai, { seed: 5, size: 60 }, 1); const s = (t: typeof k.town) => JSON.stringify([t.day, t.treasury, t.people.map(p => [p.money, p.rulerPrivate, p.job, p.place])]); expect(s(again.town)).toBe(s(k.town));
+  }, 20_000);
+  it('can be paused, and a new town ends it', async () => {
+    const k = new Keeper(new Store(folder()), new DemoMind(), { seed: 5, size: 60, focus: 12 }, 1); void k.fast(30); await until(() => k.town.day > 1); k.pause(); await until(() => k.status === 'paused'); const day = k.town.day; await new Promise(r => setTimeout(r, 500)); expect(k.town.day).toBe(day); expect(k.fastTo).toBe(0);
+    void k.fast(30); await until(() => k.running); await k.replace({ seed: 9, size: 40 }); expect([k.town.day, k.fastTo, k.running]).toEqual([1, 0, false]); expect(k.store.towns.length).toBe(2);
+  }, 20_000);
 });

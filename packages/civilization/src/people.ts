@@ -6,14 +6,16 @@ import type { Job, Folk } from './society.ts';
 export interface Memory { day: number; text: string; weight: number }
 export interface Heard { law: string; how: 'briefing' | 'paper' | 'speech' | 'notice' | 'word of mouth'; from: string; words: string; day: number; /** What they have decided to do about it, once they have thought. */ stance?: Stance }
 /** `n` counts up, so what arrives while someone is thinking isn't lost. */
-export interface Perception { text: string; weight: number; n: number }
+export interface Perception { text: string; weight: number; n: number; /** The event it came from, if there was one. */ event?: number }
+/** How someone stood at the end of a day. */
+export interface Mark { day: number; money: number; health: number; priv: number; pub: number }
 
 export interface Resident {
   readonly id: number; readonly name: string; readonly age: number; readonly persona: string; readonly readsPaper: boolean;
   /** Born into, and never changing. */
   readonly gender: string; readonly people: string; readonly rank: string;
   /** Faith can change. `school` is 0 to 1: how much they have learned. `lost` is the job a rule took from them. */
-  faith: string; /** Pretends not to have this faith. */ hides: boolean; school: number; lost: Job | null;
+  faith: string; /** Pretends not to have this faith. */ hides: boolean; school: number; lost: Job | null; /** Made to go to school by a rule. */ drafted?: boolean;
   job: Job; money: number; health: number; energy: number; hungry: number;
   place: Place; day: { morning: Exclude<Place, 'jail'>; afternoon: Exclude<Place, 'jail'>; evening: Exclude<Place, 'jail'> };
   partner: number; ties: Map<number, number>; groups: string[];
@@ -23,17 +25,21 @@ export interface Resident {
   taxSeen: number;
   /** The turn in which they last stopped to think. */
   thoughtAt: number;
+  /** The last 60 evenings. */
+  track: Mark[];
   jailed: number; alive: boolean; here: boolean; protesting: boolean;
 }
 
-const FIRST = 'Asha Bram Cleo Dov Esme Farid Greta Hugo Ines Jonas Kaya Lior Mira Nils Oona Pavel Quinn Rosa Silas Tara Umar Vera Wren Yusuf Zola Anya Bruno Dalia Emil Freya Goran Hana Ivo Juno Kiran Lena Marek Nadia Otis Priya Remy Sana Theo Uma Viktor Willa Yara Zane'.split(' ');
-const LAST = 'Alder Birch Calder Dunmore Eastley Fenn Garrow Holt Ives Kestrel Lark Marsh Norcott Oakes Penhale Quill Rook Sedge Thorne Upwell Vale Wick Yarrow'.split(' ');
+/* Short, well-known names from many places. None is part of another or of a common word, so nobody is mistaken for someone else. */
+const WOMEN = 'Anna Maria Sara Emma Lily Rosa Nina Julia Laura Lucy Linda Olivia Sofia Amina Fatima Leila Zara Maya Priya Anita Meena Kavita Lakshmi Yuki Akiko Ling Aisha Nadia Elena Irina Olga Vera Clara Alice Helen Karen Diana Monica Carmen Lucia Elisa Bianca Carla Paula Teresa Sandra Nora Molly Katie Jenny Betty Nancy Wendy Judy Tina Gina Rita Samira Yasmin Salma Zainab Abena Thandi Naomi Rachel Hannah Esther Tamara Marta Greta Ingrid Heidi Astrid'.split(' ');
+const MEN = 'Adam David Peter James Kevin Brian Oscar Simon Martin Victor Daniel Robert Henry Edward George Harry Jacob Lucas Thomas Samuel Michael Marco Carlos Diego Pedro Pablo Jorge Bruno Hugo Omar Ahmed Hassan Khalid Yusuf Karim Tariq Bilal Imran Rahul Arjun Vijay Sanjay Anil Ravi Rohan Kenji Hiro Chen Kofi Kwame Jabari Sipho Ivan Boris Dmitri Andrei Stefan Lars Erik Jonas Felix Tommy Jimmy Bobby Danny Larry Walter Arthur Oliver Philip Gary'.split(' ');
+const EITHER = 'Robin Alex Casey Jamie Charlie Taylor'.split(' '), FAMILY = 'Hill Wood Brown Green Stone King Baker Young'.split(' ');
 const list = (s: string) => s.split('|');
-const TEMPER = list('quick-tempered but quick to forgive|slow to speak and hard to read|warm, and nosy about everyone|cheerful on the surface and anxious underneath|proud, and easily insulted|dry and sarcastic|gentle, and easily pushed around|restless and easily bored|stubborn as a mule|cautious, always expecting the worst|charming, and not entirely honest|blunt to the point of rudeness|a daydreamer who forgets things|tidy, punctual and irritated by those who aren’t|a joker who hides behind jokes|suspicious of anyone new');
-const VALUES = list('Family comes before any law|Rules keep people safe, even bad rules|Nobody should tell a grown person how to live|Everyone should have about the same|People should keep what they earn|A promise matters more than anything|Respect for elders and old ways holds a town together|Most talk about principles is a cover for self-interest|The weak should be looked after first|Hard work is what gives a person worth|Peace and quiet are worth nearly any price|A strong ruler is better than endless arguing|Power always needs watching|Beauty, music and good food are what life is for|You should help your friends and be wary of everyone else|The truth should be said, whatever it costs');
-const PAST = list('grew up poor and still hides coins around the house|once spent a month in jail for something they say they didn’t do|nursed a parent through a long illness|lost a business and blames a former friend|came to Bellmere five years ago to start again|has lived on the same street all their life|used to drink too much and stopped|won a town prize once and still mentions it|had a great love who left without a word|taught themselves to read as an adult|was a soldier and doesn’t discuss it|raised younger brothers and sisters alone|was cheated by an official years ago|was helped by a stranger at the worst moment of their life|has never been further than the next valley|studied for years and never used it');
-const WANT = list('to own a small shop one day|to be left alone|to be admired|to find someone to share life with|to pay off a debt nobody knows about|to put right an old quarrel|to have a say in how the town is run|to save enough never to worry again|to sing in front of people and be good at it|to get through the week|to find out who has been talking about them|to teach what they know to someone|to leave Bellmere, some day|to be promoted|to make the town fairer|to keep everything exactly as it is');
-const FLAW = list('envies people who seem to have it easy|can’t keep a secret|avoids conflict until it bursts out|spends money as soon as it arrives|holds grudges for years|believes gossip too easily|exaggerates|never admits a mistake|takes things that nobody will miss|judges people by their work|says yes and then doesn’t turn up|is lazy when nobody is looking|needs to be right|is afraid of the police|looks down on people who don’t read|trusts nobody in office');
+const TEMPER = list('gets angry fast but forgives fast|quiet, and hard to read|warm, and wants to know everything about everyone|looks happy but worries inside|proud, and easily hurt|makes dry jokes about everything|gentle, and easy to push around|gets bored fast|very stubborn|careful, and always expects the worst|charming, but not always honest|says things too directly|a dreamer who forgets things|tidy, always on time, and annoyed by people who aren’t|jokes to hide feelings|does not trust new people');
+const VALUES = list('Family comes before any law|Rules keep people safe, even bad rules|Nobody should tell an adult how to live|Everyone should have about the same|People should keep what they earn|A promise matters more than anything|We should respect old people and old ways|Most people only care about themselves|We should help the weak first|Hard work is what makes a person good|Peace and quiet matter more than being right|A strong ruler is better than endless arguing|People with power must be watched|Life is for music, beauty and good food|Help your friends and be careful with everyone else|Always tell the truth, whatever it costs');
+const PAST = list('grew up poor and still hides coins at home|was once in jail for a month for something they say they didn’t do|cared for a sick parent for a long time|lost a business and blames an old friend|came to Bellmere five years ago to start again|has lived on the same street all their life|used to drink too much and stopped|won a town prize once and still talks about it|was in love with someone who left without a word|learned to read as an adult|was a soldier and doesn’t talk about it|raised younger brothers and sisters alone|was cheated by an official years ago|was helped by a stranger at the worst time of their life|has never travelled far from town|studied for years and never used it');
+const WANT = list('to own a small shop one day|to be left alone|to be admired|to find someone to share life with|to pay off a debt nobody knows about|to make peace after an old fight|to have a say in how the town is run|to save enough money to stop worrying|to sing in front of people and be good at it|to get through the week|to find out who has been talking about them|to teach someone what they know|to leave Bellmere one day|to be promoted|to make the town fairer|to keep everything the same');
+const FLAW = list('is jealous of people with an easy life|can’t keep a secret|avoids a fight until it is too late|spends money at once|stays angry for years|believes gossip too easily|makes stories bigger than they are|never admits a mistake|takes small things that nobody will miss|judges people by their job|says yes and then doesn’t come|is lazy when nobody is looking|always has to be right|is afraid of the police|looks down on people who can’t read well|trusts nobody in government');
 const LIFE = list('has two children|has one child|has four children|has no children|has no children and wanted them|has grown children who rarely visit|has a baby at home');
 const BODY = list('is blind|is deaf and reads lips|uses a wheelchair|walks with a stick|has a weak heart');
 const pick = (kinds: Folk[], x: number): string => { for (const k of kinds) { if (x < k.share) return k.name; x -= k.share; } return kinds.at(-1)!.name; };
@@ -55,26 +61,30 @@ function jobsFor(seed: number, size: number, ranks: string[], ages: number[]): J
 /** Read from the persona, so there is one truth about a person. */
 function couldLove(p: Resident, q: Resident): boolean { const m = /Falls in love with (\w+)/.exec(p.persona)![1]; return m === 'whoever' || (m === 'women' ? q.gender === 'woman' : q.gender === 'man'); }
 
-export function createPeople(seed: number, size: number): Resident[] {
-  const people: Resident[] = [], used = new Set<string>(), all = Array.from({ length: size }, (_, i) => i);
+const shuffled = (list: string[], seed: number, k: number) => list.map((name, i) => ({ name, x: hash(seed, i, 9010, k) })).sort((a, b) => a.x - b.x).map(n => n.name), NAMES = (seed: number) => ({ woman: shuffled(WOMEN, seed, 1), man: shuffled(MEN, seed, 2), neither: shuffled(EITHER, seed, 3) });
+
+/** Towns that began with three invented religions. Who knows whom was worked out from these, so they are still dealt first. */
+const THREE: Folk[] = [['a', 0.42], ['b', 0.24], ['c', 0.16], ['no faith', 0.18]].map(([name, share]) => ({ name: name as string, share: share as number, about: '' }));
+/** `given`: everyone's religion, for a town that began before there were real ones. */
+export function createPeople(seed: number, size: number, given?: string[]): Resident[] {
+  const people: Resident[] = [], taken = { woman: 0, man: 0, neither: 0 }, all = Array.from({ length: size }, (_, i) => i);
   // Dealt out like cards, so even a small town has everyone in it.
   const deal = (kinds: Folk[], k: number) => { const by = [...all].sort((a, b) => hash(seed, a, 9009, k) - hash(seed, b, 9009, k)), out: string[] = []; by.forEach((id, i) => { out[id] = pick(kinds, (i + 0.5) / size); }); return out; };
-  const faiths = deal(FAITHS, 1), peoples = deal(PEOPLES, 2), ranks = deal(RANKS, 3), ages = all.map(id => 19 + Math.floor(hash(seed, id, 9001, 1) ** 1.25 * 58)), jobs = jobsFor(seed, size, ranks, ages);
-  const clerics = all.filter(i => jobs[i] === 'cleric'); clerics.forEach((id, i) => { faiths[id] = FAITHS[i % 3]!.name; }); // one for each faith first
+  const faiths = deal(given ? THREE : FAITHS, 1), peoples = deal(PEOPLES, 2), ranks = deal(RANKS, 3), ages = all.map(id => 19 + Math.floor(hash(seed, id, 9001, 1) ** 1.25 * 58)), jobs = jobsFor(seed, size, ranks, ages);
+  const clerics = all.filter(i => jobs[i] === 'cleric'); clerics.forEach((id, i) => { faiths[id] = given ? THREE[i % 3]!.name : FAITHS[(i + seed) % 6]!.name; }); // each leads another religion
   for (let id = 0; id < size; id++) {
     const r = (k: number) => hash(seed, id, 9001, k), from = (options: string[], k: number) => options[Math.floor(r(k) * options.length)]!;
-    let name = ''; // everyone's name is their own, because people address each other by it
-    for (let k = 0; !name || used.has(name); k++) name = from(FIRST, 100 + k * 2) + ' ' + from(LAST, 101 + k * 2);
-    used.add(name);
     const age = ages[id]!, job = jobs[id]!, rank = ranks[id]!, folk = peoples[id]!, trade = TRADES[job], height = 3 - RANKS.findIndex(x => x.name === rank);
     const g = r(20), gender = g < 0.49 ? 'woman' : g < 0.98 ? 'man' : 'neither a woman nor a man', same = r(21) < 0.08, loves = gender === 'woman' ? (same ? 'women' : 'men') : gender === 'man' ? (same ? 'men' : 'women') : 'whoever they fall for';
+    // Everyone's name is their own, because people address each other by it. A family name is only added when the list runs out.
+    const kind = gender === 'woman' || gender === 'man' ? gender : 'neither', names = NAMES(seed)[kind], n = taken[kind]++, name = names[n % names.length]! + (n < names.length ? '' : ' ' + FAMILY[Math.floor(n / names.length) - 1]!);
     const school = trade.learned ? 0.75 + r(22) * 0.25 : job === 'student' ? 0.55 : Math.min(1, 0.12 + height * 0.14 + r(22) * 0.4), body = r(23) < 0.1 ? ` ${from(BODY, 24)}.` : '';
     const learned = school > 0.75 ? 'studied for years' : school > 0.45 ? 'finished school' : school > 0.25 ? 'left school early and reads slowly' : 'can hardly read';
-    const persona = `YOU ARE ${name}, aged ${age}, ${gender.startsWith('neither') ? gender : 'a ' + gender}.\nYour people: ${folk}.\nYour birth rank: ${rank}.\nYour life: ${learned}, ${from(LIFE, 25)}. Falls in love with ${loves}.${body && ` You: ${body.trim()}`}\nTemperament: ${from(TEMPER, 3)}.\nWhat you believe: ${from(VALUES, 4)}. Also: ${from(VALUES, 5)}.\nYour past: ${from(PAST, 6)}.\nWhat you want: ${from(WANT, 7)}.\nYour weakness: ${from(FLAW, 8)}.\nHow you speak: ${from(list('short sentences|long, wandering sentences|with old sayings|mostly in questions|politely and carefully|with a lot of complaining|quietly and to the point|loudly, with big claims'), 9)}.`;
+    const persona = `YOU ARE ${name}, aged ${age}, ${gender.startsWith('neither') ? gender : 'a ' + gender}.\nYour people: ${folk}.\nThe class you were born into: ${rank}.\nYour life: ${learned}, ${from(LIFE, 25)}. Falls in love with ${loves}.${body && ` You: ${body.trim()}`}\nWhat you are like: ${from(TEMPER, 3)}.\nWhat you believe: ${from(VALUES, 4)}. Also: ${from(VALUES, 5)}.\nYour past: ${from(PAST, 6)}.\nWhat you want: ${from(WANT, 7)}.\nYour weakness: ${from(FLAW, 8)}.\nHow you speak: ${from(list('in very short sentences|a lot, with many small details|calmly and kindly|mostly by asking questions|politely|with a lot of complaining|quietly and to the point|loudly and with big claims'), 9)}.`;
     people.push({
       id, name, age, persona, readsPaper: job === 'editor' || job === 'official' || r(10) < school * 0.75, gender, people: folk, rank, faith: faiths[id]!, hides: false, school, lost: null, job, money: Math.round(14 + r(11) * 26 + height * height * 9 * r(26) + trade.pay * 14 * r(27)), health: 0.8 + r(12) * 0.2, energy: 0.9, hungry: 0,
       place: 'home', day: { morning: 'home', afternoon: 'home', evening: 'home' }, partner: -1, ties: new Map(), groups: [], memories: [], heard: [], inbox: [], plan: '',
-      feeling: 'calm', thought: '', words: '', rulerPrivate: 5, rulerPublic: 5, taxSeen: -1, thoughtAt: -9, jailed: 0, alive: true, here: true, protesting: false,
+      feeling: 'calm', thought: '', words: '', rulerPrivate: 5, rulerPublic: 5, taxSeen: -1, thoughtAt: -9, track: [], jailed: 0, alive: true, here: true, protesting: false,
     });
   }
   for (const p of people) {
@@ -91,5 +101,6 @@ export function createPeople(seed: number, size: number): Resident[] {
       if (q) { p.partner = q.id; q.partner = p.id; p.ties.set(q.id, 7); q.ties.set(p.id, 7); }
     }
   }
+  if (given) for (const p of people) p.faith = given[p.id] ?? p.faith;
   return people;
 }

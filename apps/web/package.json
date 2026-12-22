@@ -11,20 +11,22 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/newsreader": "^5.3.1",
     "@fontsource-variable/overpass": "^5.3.1",
+    "@inthistown/civilization": "workspace:*",
     "@inthistown/engine": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@inthistown/server": "workspace:*",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
-    "@inthistown/server": "workspace:*"
+    "vite": "^8.4.5"
   }
 }

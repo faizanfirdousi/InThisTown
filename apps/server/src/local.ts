@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { MindStopped } from '@inthistown/civilization';
 import type { Client } from './ai.ts';
 
 /** Small models ramble, so lists are kept short while the answer is being written. */
@@ -20,7 +21,7 @@ export function local(url: string): Client {
         messages: [{ role: 'system', content: [b.system[0]!.text, `Answer as JSON that fits this schema:\n${JSON.stringify(schema)}`, ...b.system.slice(1).map(s => s.text)].join('\n\n') }, { role: 'user', content: b.messages[0]!.content }],
       }) });
     } catch (e) { throw new Anthropic.APIConnectionError({ message: 'Ollama can’t be reached at ' + url, cause: e as Error }); }
-    if (r.status === 404) throw new Anthropic.NotFoundError(404, {}, 'No such model', none);
+    if (r.status === 404) throw new MindStopped(`Ollama doesn’t have the model ${b.model}. Run “ollama pull ${b.model}”, then press Play.`);
     const j = await r.json().catch(() => ({})) as { error?: string; message?: { content?: string }; done_reason?: string; prompt_eval_count?: number; eval_count?: number };
     if (r.status === 400) throw new Anthropic.BadRequestError(400, { message: j.error }, j.error, none);
     if (!r.ok) throw new Error('Ollama: ' + (j.error ?? r.status));

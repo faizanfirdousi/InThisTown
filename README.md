@@ -1,58 +1,122 @@
 # InThisTown
 
-A town of 50 to 80 people (up to 300), each one an AI agent with their own character, memories, relationships, money and secrets. You rule it. You don't command anyone: you announce a policy, and it spreads through the paper, speeches and gossip while each person decides for themselves what it means and what to do.
+**Rule a small town where every person is an AI.** You write a rule in your own words. The news spreads by paper, speech and gossip, and each person decides for themselves what to do about it. They can obey, lie, protest, steal, help each other or leave.
 
-The vision is in [Govern_One_Town_PRD_and_SOP.md](Govern_One_Town_PRD_and_SOP.md), and how it works is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+It runs on your own computer with a free local model. No account, no API key, no bill.
 
-## Run it
+![The town: a map with people on it, and a list of things that need your attention](docs/images/town.png)
 
-Needs Node 22.18 or newer and pnpm 10.
+## What makes it different
+
+- **You don't control anyone.** Tax the shops, and an official has to go and collect the money. The owner may pay, lie or offer a bribe. The official may be honest or not.
+- **You get reports, not the truth.** The server leaves out what the ruler can't know, and you can look into what seems strange.
+- **AI decides, code controls.** An AI chooses what a person thinks, says and tries. Fixed code decides what is possible: nobody can spend money they don't have.
+- **Nothing is lost.** Every decision is saved, so a town can be rebuilt exactly, or copied from any day to see what would have happened with another rule.
+- **No political idea is built in.** You can try councils, elections, shared ownership or one-person rule. None has a hidden bonus or penalty.
+
+It is a story to think with. It is not evidence about real people.
+
+## Try it in two minutes, without AI
+
+You need [Git](https://git-scm.com), [Node.js](https://nodejs.org) 22.18 or newer, and pnpm 10. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install).
 
 ```sh
+npm install -g pnpm@10.29.3
+git clone https://github.com/faizanfirdousi/InThisTown.git
+cd InThisTown
 pnpm install
-pnpm demo         # no AI: people follow a script. For looking around without spending anything
-pnpm start        # real AI people, on this computer through Ollama. Free, no account
-node apps/server/src/try.ts 3   # ask three residents one question, and see the answers and the cost
-pnpm check        # types, all tests, browser tests
+pnpm demo
 ```
 
-| Setting | Default | What it does |
-|---|---|---|
-| `AI_PROVIDER` | `local` | `local` (Ollama), `nvidia` (free hosted Nemotron, needs `NVIDIA_API_KEY`), `bedrock`, `aws` (Claude Platform on AWS), `anthropic` or `demo` |
-| `AI_MODEL` | `qwen3.5:9b`, `nvidia/nemotron-3.5-lightning-30b-a3b`, or `claude-opus-5-6` for the paid services | `local`: any model in `ollama list`. Paid: the ones with a price in `apps/server/src/ai.ts` |
-| `AI_EFFORT` | `low` | How hard each person thinks: `low`, `medium` or `high` |
-| `AI_DAILY_BUDGET_USD` | `10` | Hard limit per day (UTC) for paid AI. The town rests when it is reached |
-| `AI_AT_ONCE` | `2` local, `16` others | People thinking at the same time |
-| `MINDS_PER_MOMENT` | `12` local, everyone (`0`) others | How many people stop to think in one moment. Fewer is faster |
-| `NVIDIA_API_KEY` | none | Free key from build.nvidia.com. Settings can go in a file named `.env`, which git ignores |
-| `NVIDIA_PER_MINUTE` | `36` | Calls a minute. Keep it below the limit NVIDIA shows for your account |
-| `TOWN_SIZE` | `60` | For a new town, 10 to 300 |
-| `SECONDS_BETWEEN_MOMENTS` | `2` local, `10` others | Pause between morning, afternoon and evening |
-| `RULER_KEY` | none | Who holds it rules. Required when the server is open to a network |
-| `DATA_DIR` | `data` | Where the town's history is kept |
+Open **http://127.0.0.1:8787** and press **Play**. In this mode people follow a script. It is good for looking around.
 
-## Put it on AWS
+## Run it with your own local model
 
-`deploy/aws/main.tf` sets up one container (ECS Fargate), a durable disk with backups (EFS), a load balancer and HTTPS (CloudFront). It costs money for as long as it exists. It uses Claude in Bedrock, so AWS must allow your account to use Bedrock first (`aws bedrock-runtime converse` must not answer "Operation not allowed").
+**1. Install [Ollama](https://ollama.com/download)** and make sure it is running.
+
+**2. Download a model.** The default is about 6.6 GB and fits a graphics card with 8 GB of memory:
 
 ```sh
-cd deploy/aws && terraform init
-terraform apply -target=aws_ecr_repository.town -var image_tag=v1 -var daily_budget_usd=10
-REPO=$(terraform output -raw repository)
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "${REPO%%/*}"
-docker build --platform linux/amd64 -t "$REPO:v1" ../.. && docker push "$REPO:v1"
-terraform apply -var image_tag=v1 -var daily_budget_usd=10
-terraform output -raw ruler_key
+ollama pull qwen3.5:9b
 ```
 
-Keep the Terraform state file private: it holds the ruler's key.
+**3. Test it on one person.** You should see a character, then their thoughts and plans as JSON:
 
-## Where things are
+```sh
+pnpm ask 1
+```
 
-| Path | What it is |
+**4. Start the town**, open http://127.0.0.1:8787 and press **Play**:
+
+```sh
+pnpm start
+```
+
+**To use another model**, download it and put its name in a file called `.env` in the project folder:
+
+```sh
+ollama pull your-model:tag
+echo "AI_MODEL=your-model:tag" >> .env
+pnpm ask 1
+pnpm start
+```
+
+Small models are fast but understand less. [Local models](docs/LOCAL-MODELS.md) explains how to choose one, make the town faster and fix common problems.
+
+## How to play
+
+1. Press **Write a rule** and type it in plain words, such as "Shops must give 20% of what they take in to the town".
+2. **Check** what the town understood. A small model can get a rule wrong, so read this step.
+3. Choose how people hear about it, and tell the town.
+4. Watch what happens. Open a report, look into it, or ask anyone a question.
+5. Press **Fast forward** to pass 1 to 30 days in seconds without AI. Press **Reset** to start again.
+
+| Check a rule before it counts | Look into a report |
 |---|---|
-| `packages/civilization` | The town: people, what each one knows, how news travels, what is possible |
-| `apps/server` | Asks the AI for every person, keeps the history and the budget, serves the site |
-| `apps/web` | The site |
-| `packages/engine`, `apps/web/lab.html` | The Lab, an earlier version with rules instead of AI |
-| `Govern one town` | The original prototype, the reference for the look. Keep it: the engine tests read it |
+| ![The town shows what it understood from a rule](docs/images/check.png) | ![A report about one shop](docs/images/report.png) |
+
+The [player's guide](docs/GUIDE.md) explains every page and everything a rule can change.
+
+## How it works
+
+```mermaid
+flowchart LR
+  R[You] -->|a rule| T[Town]
+  T -->|only what this person knows| M[One AI call per person]
+  M -->|thoughts, words, actions| C{Possible?}
+  C -->|yes| T
+  T --> J[(Journal)]
+  T --> K{Can the ruler know this?}
+  K -->|yes| S[Web page]
+```
+
+| Part | Built with |
+|---|---|
+| The town and its rules: `packages/civilization` | TypeScript, Zod |
+| The server: `apps/server` | Node.js without a web framework |
+| The web page: `apps/web` | React, Vite, hand-made SVG |
+| The AI | Ollama by default. NVIDIA, Amazon Bedrock and Anthropic also have adapters |
+| Tests | Vitest, Playwright and axe, on desktop, phone and Firefox |
+
+An earlier version without AI, called the Lab, is still here in `packages/engine`, at `/lab.html`. `Govern one town` is the first prototype, which the Lab's tests compare against.
+
+## Documentation
+
+| Read this | To learn |
+|---|---|
+| [Player's guide](docs/GUIDE.md) | Every page and button, and what rules can do |
+| [Local models](docs/LOCAL-MODELS.md) | Choosing a model, speed, all settings, fixing problems |
+| [Architecture](docs/ARCHITECTURE.md) | How it is built, and why |
+| [HTTP API](docs/API.md) | Every address the server answers |
+| [Developing](docs/DEVELOPING.md) | Tests, code layout, adding a new kind of rule |
+| [AWS](docs/AWS.md) | The setup files for running it online. Not tried on a real account yet |
+| [The Lab](docs/LAB.md) | The older model without AI, and its assumptions |
+
+## Known limits
+
+- A 9B model sometimes misreads rules about money, or says odd things. Use clear numbers and read the Check step.
+- There is no minimum wage yet. Pay can only be changed as a percent of what it is.
+- People have no children or parents in the town, only a line about them.
+- The automatic tests use scripted people. They show that the town works, not that the AI people are realistic.
+
+Built with the help of AI coding tools.

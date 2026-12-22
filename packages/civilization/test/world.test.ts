@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FAITHS, PEOPLES, RANKS, TRADES, Civilization, DemoMind, Decision, JOURNAL_VERSION, MindStopped, TooManySilent, WORLD_RULES, replay } from '../src/index.ts';
-import type { Entry, Measure, Mind, Reading, ThinkRequest } from '../src/index.ts';
+import { FAITHS, PEOPLES, RANKS, TRADES, Civilization, DemoMind, Decision, JOURNAL_VERSION, MindStopped, TooManySilent, WORLD_RULES, lifeOf, mistaken, records, replay, stories, trace, watch } from '../src/index.ts';
+import { developments, groupOf, known, outlook, readFaiths, simplify } from '../src/index.ts';
+import type { Announcement, CaseRuling, Entry, Form, Measure, Mind, Reading, Ruling, ThinkRequest, VoteRequest } from '../src/index.ts';
 
 const decree = { text: 'Everyone must sing in the square at dawn.', paper: false, speech: false, notice: false };
 const idle: Decision = { thought: '', feeling: 'calm', say: [], actions: [], day: { morning: 'home', afternoon: 'home', evening: 'home' }, plan: '', people: [], remember: '', importance: 1, passes_on: [], stance: 'none', ruler_private: 5, ruler_public: 5 };
-const mind = (f: (r: ThinkRequest) => Partial<Decision> = () => ({})): Mind => ({ think: async r => ({ ...idle, ...f(r) }), write: async r => ({ headline: 'News', body: r.task.includes('sing') ? 'We are to sing.' : 'Quiet.' }), read: async () => ({ measures: [] }) });
+const mind = (f: (r: ThinkRequest) => Partial<Decision> = () => ({})): Mind => ({ think: async r => ({ ...idle, ...f(r) }), write: async r => ({ headline: 'News', body: r.task.includes('sing') ? 'We are to sing.' : 'Quiet.' }), read: async () => ({ measures: [] }), vote: async r => ({ reason: 'Because.', choice: r.options.at(-1)! }), answer: async () => ({ answer: 'Yes.', unsaid: '' }) });
 const know = (t: Civilization) => t.residents.filter(p => p.heard.length);
 const total = (t: Civilization) => t.money() + t.leftWith;
 
@@ -101,7 +102,7 @@ describe('a town that lasts', () => {
     const flaky: Mind = { ...mind(), think: async r => { calls++; if (broken && calls > 20) throw new Error('busy'); done.add(r.id); return idle; } };
     await expect(t.step(flaky, { atOnce: 1 })).rejects.toThrow(TooManySilent); expect([t.day, t.slot, done.size]).toEqual([1, 0, 20]);
     broken = false; await t.step(flaky); expect(t.slot).toBe(1); expect(done.size).toBe(37); // three had their turn while nobody answered
-    const out: Mind = { think: async () => { throw new MindStopped('no money left'); }, write: async () => { throw new MindStopped('no money left'); }, read: async () => ({ measures: [] }) }, u = new Civilization({ seed: 3, size: 40 });
+    const out: Mind = { think: async () => { throw new MindStopped('no money left'); }, write: async () => { throw new MindStopped('no money left'); }, read: async () => ({ measures: [] }), vote: async r => ({ reason: 'Because.', choice: r.options.at(-1)! }), answer: async () => ({ answer: 'Yes.', unsaid: '' }) }, u = new Civilization({ seed: 3, size: 40 });
     await expect(u.step(out)).rejects.toThrow(MindStopped); expect(u.slot).toBe(0);
   });
 });
@@ -116,12 +117,12 @@ describe('rules change the town, and taking them back undoes it', () => {
     }
   });
   it('banning every religion but one costs the other clerics their work, but nobody their belief', async () => {
-    const { t, before } = await ruled({ kind: "only_faith", group: "Lantern" }), clerics = t.people.filter(p => before[p.id] === 'cleric'), faiths = t.people.map(p => p.faith);
-    for (const p of clerics) expect(p.job).toBe(p.faith === 'Lantern' ? 'cleric' : 'none'); const river = t.residents.find(p => p.faith === 'River Way')!; expect(t.describe(river)).toMatch(/River Way, which the ruler has forbidden/); const lantern = t.residents.find(p => p.faith === 'Lantern' && p.heard.length)!; expect(t.describe(lantern)).toMatch(/Lantern, which is still allowed/);
+    const { t, before } = await ruled({ kind: "only_faith", group: "Christianity" }), clerics = t.people.filter(p => before[p.id] === 'cleric'), faiths = t.people.map(p => p.faith);
+    for (const p of clerics) expect(p.job).toBe(p.faith === 'Christianity' ? 'cleric' : 'none'); const river = t.residents.find(p => p.faith === 'Islam')!; expect(t.describe(river)).toMatch(/Islam, which the ruler has forbidden/); const lantern = t.residents.find(p => p.faith === 'Christianity' && p.heard.length)!; expect(t.describe(lantern)).toMatch(/Christianity, which is still allowed/);
     undo(t); expect(t.people.map(p => p.job)).toEqual(before); expect(t.people.map(p => p.faith)).toEqual(faiths); expect(t.laws[0]!.ended).toBe(1);
   });
   it('every kind of measure is gone without a trace once the rule is taken back', async () => {
-    for (const o of [{ kind: 'bar_from_work', group: 'woman' }, { kind: 'forbid_job', job: 'teacher' }, { kind: 'close_place', place: 'market' }, { kind: 'tax', amount: 60 }, { kind: 'free_food' }, { kind: 'control_press' }, { kind: 'support_without_work', amount: 9 }, { kind: 'bar_from_place', group: 'Haldren', place: 'farm' }] as Partial<Measure>[]) {
+    for (const o of [{ kind: 'bar_from_work', group: 'woman' }, { kind: 'forbid_job', job: 'teacher' }, { kind: 'close_place', place: 'market' }, { kind: 'tax', amount: 60 }, { kind: 'free_food' }, { kind: 'control_press' }, { kind: 'support_without_work', amount: 9 }, { kind: 'bar_from_place', group: 'Valley people', place: 'farm' }] as Partial<Measure>[]) {
       const { t, before } = await ruled(o), changed = JSON.stringify([t.people.map(p => p.job), t.settings]); undo(t); expect(changed, o.kind).not.toBe(JSON.stringify([before, t.settings])); expect(t.settings).toEqual({ tax: 10, benefit: 3, freeFood: false, freePress: true }); expect(t.people.map(p => p.job)).toEqual(before);
     }
   });
@@ -151,7 +152,153 @@ describe('rules change the town, and taking them back undoes it', () => {
   });
 });
 
+describe('the record of what led to what', () => {
+  const act = (kind: 'arrest' | 'hide_faith' | 'give', target: string, detail = '', amount = 2) => ({ actions: [{ kind, target, amount, detail }] });
+  const banned = async () => { const t = new Civilization({ seed: 7, size: 60 }), clerk: Mind = { ...mind(), read: async () => ({ measures: [{ kind: 'only_faith', group: 'Christianity', place: 'none', job: 'none', amount: 0, when: 'always' }] }) }; t.announce({ ...decree, text: 'One religion only.', notice: true, speech: true }); await t.step(clerk); return { t, clerk }; };
+  it('follows a rule to who lost by it, and back again', async () => {
+    const { t } = await banned(), rule = trace(t, t.events.find(e => e.kind === 'decree')!.id)!, lost = t.people.filter(p => p.lost).map(p => p.id);
+    expect(lost.length).toBeGreaterThan(0); expect(rule.hurt.sort()).toEqual(lost.sort()); expect(rule.gained).toEqual([]); expect(rule.after.some(e => e.kind === 'speech')).toBe(true);
+    const job = t.events.find(e => e.kind === 'life')!, back = trace(t, job.id)!; expect(back.before[0]!.kind).toBe('decree'); expect(back.law?.id).toBe('L1');
+  });
+  it('doesn’t call it the rule’s doing when someone merely acts after hearing of it', async () => {
+    const t = new Civilization({ seed: 7, size: 60 }), [a, b] = t.residents.filter(p => p.job === 'works'); t.announce({ ...decree, notice: true, speech: true }); await t.step(mind(r => r.id === a!.id ? act('give', b!.name, 'lunch') : {}));
+    const rule = trace(t, t.events.find(e => e.kind === 'decree')!.id)!; expect(t.events.some(e => e.kind === 'deed')).toBe(true); expect(rule.gained).toEqual([]);
+  });
+  it('an arrest is part of both lives, and names what the officer had just heard about that person', async () => {
+    const t = new Civilization({ seed: 7, size: 60 }), cop = t.residents.find(p => p.job === 'police')!, x = t.residents.find(p => p.job === 'works')!;
+    await t.step(mind(r => r.id === x.id ? { say: [{ to: cop.name, words: 'I took the bread' }] } : {})); await t.step(mind(r => r.id === cop.id ? act('arrest', x.name, 'theft', 3) : {}));
+    const e = t.events.find(e => e.kind === 'police')!; expect(t.events[e.because]!.who).toBe(x.id); expect(e.why).toMatch(/bread/); expect(lifeOf(t, x.id)).toContain(e); expect(lifeOf(t, cop.id)).toContain(e); expect(trace(t, e.id)!.hurt).toEqual([x.id]); expect(watch(t).some(w => w.id === x.id)).toBe(true);
+  });
+  it('knows what people have wrong', async () => {
+    const { t } = await banned(), p = t.people.find(x => x.heard.length && x.job !== 'police' && x.job !== 'official' && x.job !== 'judge')!; t.announce({ ...decree, repeals: 'L1' }); expect(mistaken(t, p)[0]).toMatch(/still counts/); t.announce({ ...decree, repeals: 'L1' });
+  });
+  it('makes short stories out of a busy town, always with a title, and links only backwards in time', async () => {
+    const t = new Civilization({ seed: 7, size: 60, focus: 12 }), m = new DemoMind(); t.announce({ ...decree, paper: true, speech: true, notice: true }); for (let i = 0; i < 24; i++) await t.step(m);
+    const s = stories(t); expect(s.length).toBe(12); for (const x of s) { expect(x.title.length).toBeGreaterThan(5); expect(x.people.length).toBeLessThanOrEqual(4); expect(x.moments.length).toBeGreaterThan(0); } expect(new Set(s.map(x => x.id)).size).toBe(12);
+    for (const e of t.events) { expect(e.because).toBeLessThan(e.id); trace(t, e.id); } expect(trace(t, 1e6)).toBeNull(); expect(records(t).length).toBeLessThan(9000);
+  });
+});
+
 it('the shared instructions suggest no reaction to any policy', () => {
   expect(WORLD_RULES).toMatch(/No reaction is expected of you/); expect(WORLD_RULES).not.toMatch(/democra|socialis|communis|capitalis|dictator/i);
   expect(Decision.safeParse(idle).success).toBe(true);
+});
+
+describe('how the town is governed', () => {
+  const quiet = { text: 'x', paper: false, speech: false, notice: false }, voter = (f: (r: VoteRequest) => string): Mind => ({ ...mind(), vote: async r => ({ reason: 'My reasons.', choice: f(r) }) });
+  const fresh = (form: Partial<Form>) => { const t = new Civilization({ seed: 4, size: 60 }), log: Entry[] = [{ type: 'town', version: JOURNAL_VERSION, config: t.config }]; const say = (a: Announcement) => { t.announce(a); log.push({ type: 'announce', announcement: a }); }, rule = (r: Ruling) => { t.rule(r); log.push(r); }; if (Object.keys(form).length) say({ ...quiet, text: 'A new order.', form }); return { t, log, say, rule, step: (m: Mind) => t.step(m, { record: e => { log.push(e); } }) }; };
+  const same = (log: Entry[], t: Civilization) => { const pic = (x: Civilization) => JSON.stringify([x.day, x.slot, x.events, x.laws, x.seats, x.form, x.papers, x.treasury, x.works, x.people.map(p => [p.job, p.money, p.jailed, p.place, p.heard, p.inbox])]); expect(pic(replay(JSON.parse(JSON.stringify(log)) as Entry[]))).toBe(pic(t)); };
+
+  it('a council can block a rule, the ruler can overrule it, and nothing changes before that', async () => {
+    const g = fresh({ rule: 'council' }), { t } = g; expect(t.seats.length).toBe(3);
+    g.say({ ...quiet, text: 'Double tax.', settings: { tax: 80 } }); const law = t.laws[1]!; expect(law.state).toBe('voting'); expect(t.settings.tax).not.toBe(80);
+    await g.step(voter(() => 'block')); expect(law.state).toBe('blocked'); expect(law.votes.length).toBe(3); expect(t.settings.tax).not.toBe(80); expect(t.events.some(e => /council said no/.test(e.text))).toBe(true);
+    g.rule({ type: 'overrule', law: law.id }); expect(law.state).toBe('force'); expect(t.settings.tax).toBe(80); same(g.log, t);
+  });
+  it('a council that agrees lets a rule through, also when it is asked to give up its power', async () => {
+    const g = fresh({ rule: 'council' }), { t } = g; g.say({ ...quiet, repeals: 'L1' }); expect(t.form.rule).toBe('council');
+    await g.step(voter(r => r.options[0]!)); expect(t.form.rule).toBe('ruler'); expect(t.seats).toEqual([]); same(g.log, t);
+  });
+  it('an election fills the council with whoever got most votes, and is held again', async () => {
+    const g = fresh({ rule: 'elected' }), { t } = g, names = t.election!.candidates.map(i => t.people[i]!.name), want = names[2]!;
+    const m = voter(r => r.options.includes(want) ? want : r.options[0]!); for (let i = 0; i < 4; i++) await g.step(m);
+    expect(t.seats.length).toBe(3); expect(t.people[t.seats[0]!]!.name).toBe(want); expect(t.refuse({ type: 'appoint', office: 'council', id: 1, out: -1 })).toMatch(/don’t choose/);
+    for (let i = 0; i < 33; i++) await g.step(m); expect(t.events.filter(e => /chose its council/.test(e.text)).length).toBe(2); same(g.log, t);
+  }, 30_000);
+  it('an independent judge decides on arrests. When the ruler controls the court, only the ruler does', async () => {
+    const jailer = (r: ThinkRequest, t: Civilization): Partial<Decision> => t.people[r.id]!.job === 'police' && !t.residents.some(p => p.jailed) ? { actions: [{ kind: 'arrest', target: t.residents.find(p => p.place === t.people[r.id]!.place && p.job !== 'police' && p.job !== 'judge')?.name ?? '', amount: 5, detail: 'singing' }] } : {};
+    const a = fresh({}), held = { ...voter(r => r.options.includes('set free') ? 'set free' : r.options[0]!), think: async (r: ThinkRequest) => ({ ...idle, ...jailer(r, a.t) }) }; for (let i = 0; i < 6; i++) await a.step(held);
+    expect(a.t.events.some(e => /^Judge .+ set .+ free/.test(e.text))).toBe(true); expect(a.t.refuse({ type: 'appoint', office: 'judge', id: a.t.residents.find(p => p.job === 'works')!.id, out: -1 })).toMatch(/independent/); same(a.log, a.t);
+    const b = fresh({ court: 'ruler' }), m = { ...held, think: async (r: ThinkRequest) => ({ ...idle, ...jailer(r, b.t) }) }; for (let i = 0; i < 6 && !b.t.residents.some(p => p.jailed); i++) await b.step(m);
+    const p = b.t.residents.find(p => p.jailed)!; expect(p).toBeDefined(); expect(b.t.events.some(e => /^Judge/.test(e.text))).toBe(false); b.rule({ type: 'jail', id: p.id, days: 30 }); expect(p.jailed).toBe(30); b.rule({ type: 'jail', id: p.id, days: 0 }); expect(p.jailed).toBe(0); same(b.log, b.t);
+  });
+  it('someone can be appointed, and whoever they replace is out of work', () => {
+    const g = fresh({ court: 'ruler' }), { t } = g, old = t.residents.find(p => p.job === 'judge')!, next = t.residents.find(p => p.job === 'works')!;
+    g.rule({ type: 'appoint', office: 'judge', id: next.id, out: old.id }); expect([next.job, old.job]).toEqual(['judge', 'none']); expect(t.residents.filter(p => p.job === 'judge').length).toBe(1); same(g.log, t);
+  });
+  it('money is never made or lost, whoever owns the shops, and everyone earns the same when the town does', async () => {
+    for (const owners of ['private', 'state', 'shared'] as const) { const g = fresh({ owners, support: 'all', school: 'paid' }), before = total(g.t); for (let i = 0; i < 9; i++) await g.step(mind(() => ({ day: { morning: 'work', afternoon: 'work', evening: 'home' } }))); expect(total(g.t)).toBeCloseTo(before, 4); same(g.log, g.t); }
+  });
+  it('an official religion empties offices, school can be made compulsory, and both can be undone', () => {
+    const g = fresh({ faith: 'Christianity' }), { t } = g; expect(t.residents.filter(p => ['official', 'judge', 'police', 'teacher'].includes(p.job)).every(p => p.faith === 'Christianity')).toBe(true);
+    g.say({ ...quiet, form: { school: 'compulsory' } }); expect(t.residents.filter(p => p.age < 24).every(p => p.job === 'student')).toBe(true);
+    const jobs = JSON.stringify(new Civilization({ seed: 4, size: 60 }).people.map(p => p.job)); g.say({ ...quiet, repeals: 'L1' }); g.say({ ...quiet, repeals: 'L2' }); expect(JSON.stringify(t.people.map(p => p.job))).toBe(jobs); same(g.log, t);
+  });
+  it('two papers have different readers, and a controlled press leaves one', async () => {
+    const g = fresh({}), { t } = g; for (let i = 0; i < 6; i++) await g.step(mind()); expect(new Set(t.papers.map(p => p.paper))).toEqual(new Set(['post', 'kettle']));
+    g.say({ ...quiet, text: 'Sing.', paper: true }); await g.step(mind()); const from = new Set(t.residents.flatMap(p => p.heard.filter(h => h.how === 'paper').map(h => h.from))); expect(from).toEqual(new Set(['the Town News', 'The Free Voice'])); same(g.log, t);
+    const n = t.papers.length; g.say({ ...quiet, form: { press: 'controlled' } }); for (let i = 0; i < 6; i++) await g.step(mind()); expect(t.papers.slice(n).every(p => p.paper === 'post')).toBe(true); expect(t.settings.freePress).toBe(false); same(g.log, t);
+  });
+});
+
+describe('a tax on shops', () => {
+  const quiet = { text: 'Shops pay a tenth.', paper: false, speech: false, notice: false }, reading: Reading = { measures: [{ kind: 'shop_tax', group: 'everyone', place: 'none', job: 'none', amount: 30, when: 'always' }] };
+  /** Answers by the start of an option, so each test says exactly what people do. */
+  const begin = (answers: string[], form: Partial<Form> = {}) => {
+    const t = new Civilization({ seed: 7, size: 60 }), log: Entry[] = [{ type: 'town', version: JOURNAL_VERSION, config: t.config }], say = (a: Announcement) => { t.announce(a); log.push({ type: 'announce', announcement: a }); }, rule = (r: Ruling | CaseRuling) => { const no = t.refuse(r); if (!no) { t.rule(r); log.push(r); } return no; };
+    if (Object.keys(form).length) say({ ...quiet, text: 'Order.', form }); const before = total(t); say({ ...quiet, reading });
+    const m: Mind = { ...mind(), vote: async r => ({ reason: 'My words.', choice: r.options.find(o => answers.some(a => o.startsWith(a))) ?? r.options[0]! }) };
+    return { t, log, say, rule, before, step: () => t.step(m, { record: e => { log.push(e); } }) };
+  };
+  const same = (log: Entry[], t: Civilization) => { const pic = (x: Civilization) => JSON.stringify([x.day, x.slot, x.events, x.laws, x.treasury, x.works, x.levy.shops, x.levy.cases, x.people.map(p => [p.job, p.money, p.jailed, p.memories, p.inbox])]); expect(pic(replay(JSON.parse(JSON.stringify(log)) as Entry[]))).toBe(pic(t)); };
+
+  it('is collected by an official, handed in and reported', async () => {
+    const g = begin(['pay it', 'hand all', 'report exactly']), { t } = g; expect(t.levy.cases.length).toBe(1); expect(t.levy.shops.length).toBeGreaterThan(3); await g.step();
+    const c = t.levy.cases[0]!; expect([c.stage, c.did, c.then, c.claim]).toEqual(['done', 'pay', 'hand_in', 'truth']); expect(c.got).toBe(c.owed); expect(t.levy.doubts(c)).toEqual([]); expect(total(t)).toBeCloseTo(g.before, 4);
+    expect(t.people[c.by]!.job).toBe('official'); expect(t.describe(t.people[c.owner]!)).toContain('You own the'); for (let i = 0; i < 8; i++) await g.step(); expect(new Set(t.levy.cases.map(c => c.owner)).size).toBeGreaterThan(3); expect(total(t)).toBeCloseTo(g.before, 4); same(g.log, t);
+  });
+  it('can end in an official’s pocket. The ruler sees that something is wrong, but not what', async () => {
+    const g = begin(['pay it', 'keep some', 'write that everything']), { t } = g; await g.step(); const c = t.levy.cases[0]!; expect(c.kept).toBeGreaterThan(0); expect(t.levy.doubts(c)[0]).toMatch(/the town got/);
+    const seen = JSON.stringify(developments(t, false)); expect(seen).toContain('looks strange'); expect(seen).not.toMatch(/kept \d/); expect(trace(t, t.events.find(e => /kept \d/.test(e.text))!.id, false)).toBeNull(); expect(t.events.filter(known).some(e => /kept \d/.test(e.text))).toBe(false); same(g.log, t);
+  });
+  it('can be looked into: someone is sent, takes time, and may cover it up', async () => {
+    for (const told of ['tell the ruler', 'cover up']) {
+      const g = begin(['pay it', 'keep some', 'write that everything', told, 'tell everything']), { t } = g; await g.step(); const c = t.levy.cases[0]!;
+      expect(g.rule({ type: 'check', case: 1, id: c.by })).toMatch(/part of it/); const scout = t.residents.filter(p => p.id !== c.by && p.id !== c.owner).sort((a, b) => b.school - a.school);
+      for (const p of scout.slice(0, 4)) { expect(g.rule({ type: 'check', case: 1, id: p.id })).toBeNull(); expect(c.looks.at(-1)!.state).toBe('going'); await g.step(); await g.step(); expect(c.looks.at(-1)!.state).toBe('done'); if (c.looks.at(-1)!.found) break; }
+      const l = c.looks.at(-1)!; expect(l.found).toBe(true); expect(l.told).toBe(told === 'cover up' ? 'cover' : 'truth'); expect(t.levy.doubts(c).some(d => /tells a different story/.test(d))).toBe(told !== 'cover up');
+      expect(g.rule({ type: 'again', case: 1 })).toBeNull(); await g.step(); expect(c.again).toMatchObject({ state: 'done', truth: true }); expect(g.rule({ type: 'again', case: 1 })).toMatch(/already/); same(g.log, t);
+    }
+  });
+  it('a judge can stop a fine, unless the ruler controls the court. An owner can be let off', async () => {
+    const g = begin(['refuse to pay', 'look away', 'report exactly', 'cancel']), { t } = g; await g.step(); const c = t.levy.cases[0]!, owner = t.people[c.owner]!; expect(t.events.some(e => /refused to pay/.test(e.text))).toBe(true);
+    expect(g.rule({ type: 'fine', case: 1, id: owner.id, amount: 5 })).toBeNull(); await g.step(); expect(c.fines[0]!.state).toBe('cancelled'); expect(g.rule({ type: 'pardon', case: 1 })).toBeNull(); expect(t.levy.shop(owner.id)!.warned).toBe(0); expect(g.rule({ type: 'leave', case: 1 })).toMatch(/closed/); same(g.log, t);
+    const b = begin(['refuse to pay', 'look away'], { court: 'ruler' }); await b.step(); const d = b.t.levy.cases[0]!, had = b.t.people[d.owner]!.money; b.rule({ type: 'fine', case: 1, id: d.owner, amount: 5 }); expect(b.t.people[d.owner]!.money).toBeCloseTo(had - 5, 4); expect(total(b.t)).toBeCloseTo(b.before, 4); same(b.log, b.t);
+  });
+  it('stops when the rule is taken back, and works with a scripted town for weeks', async () => {
+    const g = begin([]), { t } = g; await g.step(); g.say({ ...quiet, repeals: 'L1' }); expect(t.shopTax).toBeNull(); await g.step(); const n = t.levy.cases.length; for (let i = 0; i < 5; i++) await g.step(); expect(t.levy.cases.length).toBe(n);
+    const u = new Civilization({ seed: 5, size: 60, focus: 12 }), log: Entry[] = [{ type: 'town', version: JOURNAL_VERSION, config: u.config }], a = { ...quiet, text: 'Shops pay a tax of 40%' }, was = total(u); u.announce(a); log.push({ type: 'announce', announcement: a }); const m = new DemoMind();
+    for (let i = 0; i < 60; i++) await u.step(m, { record: e => { log.push(e); } }); expect(new Set(u.levy.cases.map(c => c.did)).size).toBeGreaterThan(3); expect(total(u)).toBeCloseTo(was, 3); same(log, u);
+  }, 30_000);
+  it('the council can stop it before anyone is asked, and the outlook says who does what', async () => {
+    const g = begin(['block'], { rule: 'council' }), { t } = g; expect(t.levy.cases.length).toBe(0); expect(outlook(t, ['shop_tax']).approve).toMatch(/council must/); await g.step(); expect(t.laws[1]!.state).toBe('blocked'); expect(t.levy.cases.length).toBe(0);
+    g.rule({ type: 'overrule', law: 'L2' }); expect(t.levy.cases.length).toBe(1); same(g.log, t);
+  });
+  it('people who have gone hungry for days come to the ruler’s attention', () => {
+    const t = new Civilization({ seed: 7, size: 60 }); expect(developments(t)).toEqual([]); for (const p of t.residents.slice(0, 4)) p.hungry = 3; expect(developments(t)[0]).toMatchObject({ id: 'hunger', urgent: true }); expect(developments(t)[0]!.title).toContain('3 others');
+  });
+  it('what an official learns reaches a ruler they are loyal to', () => {
+    for (const [opinion, told] of [[6, true], [1, false]] as const) { const t = new Civilization({ seed: 7, size: 60 }), cop = t.residents.find(p => p.job === 'police')!, x = t.residents.find(p => p.job === 'works')!; cop.rulerPrivate = opinion; const e = t.event('faith', `${x.name} secretly prayed`, x); t.tell(cop, `You notice ${x.name} praying.`, 7, e.id); expect(known(e)).toBe(told); }
+  });
+});
+
+it('an older town gets simple names, and nothing else about it changes', () => {
+  const old = [{ type: 'town', version: JOURNAL_VERSION, config: { seed: 7, size: 60 } }, { type: 'mind', id: 1, seen: 0, decision: { ...idle, thought: 'The Ashborn owe me two crowns, says the Kettle.', say: [{ to: 'everyone', words: 'The Lantern is kind.' }], actions: [{ kind: 'give', target: 'Nobody Known', amount: 1, detail: '' }] } }] as Entry[];
+  const now = simplify(old), t = replay(now), p = t.people[1]!; expect(p.thought).toBe('The Lowest class owe me two coins, says the Free Voice.'); expect(p.words).toBe('Christianity is kind.'); expect(p.money).toBe(replay(old).people[1]!.money);
+  expect(simplify(now)).toBe(now); const fresh = new Civilization({ seed: 3, size: 120 }); expect(simplify([{ type: 'town', version: JOURNAL_VERSION, config: fresh.config }])).toHaveLength(1); expect(fresh.config.plain).toBe(true);
+  expect(new Set(fresh.people.map(p => p.name)).size).toBe(120); expect(fresh.people.every(p => p.name.length <= 14)).toBe(true);
+});
+
+it('knows the followers of each religion by name, and picks the largest when a rule names none', () => {
+  expect(['Muslims', 'a Christian', 'Jewish people', 'jewellers', 'atheists', 'Buddhism'].map(groupOf)).toEqual(['Islam', 'Christianity', 'Judaism', undefined, 'no faith', 'Buddhism']);
+  const t = new Civilization({ seed: 7, size: 60 }); expect(new Set(t.people.map(p => p.faith)).size).toBe(7); expect(t.named([{ kind: 'only_faith', group: 'everyone', place: 'none', job: 'none', amount: 0, when: 'always' }])[0]!.group).toBe('Christianity');
+  const only = (group: string): Measure => ({ kind: 'only_faith', group, place: 'none', job: 'none', amount: 0, when: 'always' }); expect(t.named([only('Islam'), only('Judaism')]).map(m => m.kind + ' ' + m.group)).toEqual(['forbid_faith Christianity', 'forbid_faith Hinduism', 'forbid_faith Buddhism', 'forbid_faith Sikhism']);
+  expect(t.named([only('Islam'), { ...only('Hinduism'), kind: 'forbid_faith' }])).toEqual([only('Islam')]);
+});
+
+it('plain rules about religion are read the same way every time, and unusual ones go to the clerk', () => {
+  const read = (s: string) => readFaiths(s)?.map(m => `${m.kind} ${m.group}`).join(', ');
+  for (const [rule, means] of [['Ban all religion but one', 'only_faith everyone'], ['Every religion except Islam is banned.', 'only_faith Islam'], ['All religion is banned', 'only_faith no faith'], ['Only Islam and Hinduism are allowed', 'only_faith Islam, only_faith Hinduism'], ['Muslims and Jews may pray, but Christianity is not allowed', 'forbid_faith Christianity'], ['Make Sikhism illegal', 'forbid_faith Sikhism'],
+    ['Ban Islam but Judaism is allowed', 'forbid_faith Islam'], ['People may follow any religion they like.', ''], ['All religions are allowed', '']] as const) expect(read(rule), rule).toBe(means);
+  for (const rule of ['Shops must close at noon', 'Only Muslims are allowed in the market', 'Ban religion from schools', 'Buddhists may not work as teachers', 'Islam is not banned', 'Lift the ban on Islam', 'Is Islam banned?', 'Ban insults against any religion if they hurt people']) expect(readFaiths(rule), rule).toBeUndefined();
 });

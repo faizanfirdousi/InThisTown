@@ -2,8 +2,9 @@ import AnthropicAws from '@anthropic-ai/aws-sdk';
 import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { CLERK, Decision, MindStopped, Reading, WORLD_RULES, Writing } from '@inthistown/civilization';
-import type { Mind, ThinkRequest, WriteRequest } from '@inthistown/civilization';
+import { Answer, CLERK, Decision, MindStopped, Reading, WORLD_RULES, Writing, readFaiths } from '@inthistown/civilization';
+import type { AskRequest, Mind, ThinkRequest, Vote, VoteRequest, WriteRequest } from '@inthistown/civilization';
+import { z } from 'zod';
 import type { ZodType } from 'zod';
 import type { Budget } from './budget.ts';
 import { converse } from './converse.ts';
@@ -37,8 +38,11 @@ export const defaultModel = (provider: Provider): string => provider === 'local'
 export const nameAt = (provider: Provider, model: string): string => provider === 'bedrock' && model.startsWith('claude-') ? 'global.anthropic.' + model : model;
 
 const MAX_TOKENS = 4000, WARM_MS = 4 * 60_000;
-const decision = zodOutputFormat(Decision), writing = zodOutputFormat(Writing), reading = zodOutputFormat(Reading);
-type Format = typeof decision | typeof writing | typeof reading;
+const decision = zodOutputFormat(Decision), writing = zodOutputFormat(Writing), reading = zodOutputFormat(Reading), answer = zodOutputFormat(Answer);
+const ballot = (options: string[]) => z.object({ reason: z.string().describe('Why, in your own words, in one sentence'), choice: z.enum(options as [string, ...string[]]) });
+/** For a choice that comes with words of its own: weigh it, choose, then say something that fits. */
+const deed = (options: string[], say: string) => z.object({ weighing: z.string().describe('What speaks for and against it, for someone like you, in one sentence'), choice: z.enum(options as [string, ...string[]]), words: z.string().describe(say) });
+type Format = ReturnType<typeof zodOutputFormat<ReturnType<typeof deed>>> | ReturnType<typeof zodOutputFormat<ReturnType<typeof ballot>>> | typeof decision | typeof writing | typeof reading | typeof answer;
 
 /** Every resident's mind is its own call to the AI, with only that person's character, memories and knowledge. */
 export class AiMind implements Mind {
@@ -51,18 +55,26 @@ export class AiMind implements Mind {
   }
   think(r: ThinkRequest): Promise<Decision> { return this.ask(r.persona, r.now, Decision, decision); }
   write(r: WriteRequest): Promise<Writing> { return this.ask(r.persona, r.task, Writing, writing); }
-  read(rule: string): Promise<Reading> { return this.ask(CLERK, `The ruler’s new rule: “${rule}”\n\nWhat does it change in practice?`, Reading, reading); }
+  async read(rule: string): Promise<Reading> { const plain = readFaiths(rule); if (plain) return { measures: plain };
+    const r = await this.ask(CLERK, `The ruler’s new rule: “${rule}”\n\nWhat does it change in practice?`, Reading, reading); // a rule about where people may go isn't a ban on every other religion
+    return /\b(religions?|faiths?)\b/i.test(rule) ? r : { measures: r.measures.filter(m => m.kind !== 'only_faith') }; }
+  async vote(r: VoteRequest): Promise<Vote> {
+    if (r.say) { const shape = deed(r.options, r.say), d = await this.ask(r.persona, `${r.now}\n\n${r.question}`, shape, zodOutputFormat(shape)); return { reason: d.words, choice: d.choice }; }
+    const shape = ballot(r.options); return this.ask(r.persona, `${r.now}\n\n${r.question}`, shape, zodOutputFormat(shape));
+  }
+  /** Someone is waiting for this one, so it goes ahead of the queue. */
+  answer(r: AskRequest): Promise<Answer> { return this.ask(r.persona, [r.now, ...r.before.map(b => `You were asked: “${b.question}”\nYou answered: “${b.answer}”`), `Now you are asked: “${r.question}”`].join('\n\n'), Answer, answer, true); }
 
-  private async ask<T>(persona: string, message: string, shape: ZodType<T>, format: Format): Promise<T> {
+  private async ask<T>(persona: string, message: string, shape: ZodType<T>, format: Format, first = false): Promise<T> {
     // The shared rules can be read from the cache only once one answer has begun, so the first call goes alone.
     if (Date.now() - this.warmAt > WARM_MS) {
       if (!this.warming) { const first = this.retry(persona, message, shape, format); this.warming = first.then(() => { this.warmAt = Date.now(); }, () => {}).finally(() => { this.warming = null; }); return first; }
       await this.warming;
     }
-    return this.retry(persona, message, shape, format);
+    return this.retry(persona, message, shape, format, first);
   }
-  private async retry<T>(persona: string, message: string, shape: ZodType<T>, format: Format): Promise<T> {
-    if (this.running >= this.o.atOnce) await new Promise<void>(go => this.queue.push(go)); else this.running++;
+  private async retry<T>(persona: string, message: string, shape: ZodType<T>, format: Format, first = false): Promise<T> {
+    if (this.running >= this.o.atOnce) await new Promise<void>(go => { if (first) this.queue.unshift(go); else this.queue.push(go); }); else this.running++;
     try { return await this.once(persona, message, shape, format) ?? await this.once(persona, message, shape, format) ?? fail(`No usable answer after two tries${this.trouble && `: ${this.trouble}`}`); }
     finally { const next = this.queue.shift(); if (next) next(); else this.running--; }
   }

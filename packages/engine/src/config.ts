@@ -67,7 +67,7 @@ export const ASSUME: Readonly<Assumptions> = Object.freeze({
 export const ASSUME_MAX = 2;
 
 /* ------------------------------------------- mechanisms: every addition since the prototype,
-                                                each with an off switch (SOP 4.3) */
+                                                each with an off switch */
 
 export interface Mechanisms {
   /** Birthdays, retirement, younger newcomers, and losing touch with the dead and departed. */

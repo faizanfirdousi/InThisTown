@@ -7,7 +7,7 @@ import type { Metric } from './types.ts';
 export const METRICS: readonly Metric[] = ['gdp', 'perHour', 'perHead', 'well', 'crime', 'tired', 'belong', 'health', 'approve', 'says', 'gini', 'poor', 'unemp', 'price', 'pop', 'treasury', 'stolen', 'shortage'];
 
 /** The smallest change worth talking about: a share of the ordinary level or an absolute amount,
-    whichever is larger. Consistent changes below this are reported as too small to matter (PRD E1). */
+    whichever is larger. Consistent changes below this are reported as too small to matter. */
 export const MATTERS: { readonly [K in Metric]: { rel: number; abs: number } } = {
   gdp: { rel: 0.03, abs: 0 }, perHour: { rel: 0.03, abs: 0 }, perHead: { rel: 0.03, abs: 0 }, price: { rel: 0.05, abs: 0 }, pop: { rel: 0.03, abs: 0 },
   treasury: { rel: 0.15, abs: 0 }, stolen: { rel: 0.25, abs: 200 },
@@ -75,7 +75,7 @@ export function theoryJobs(theory: Theory, ordinary: Policy): PairJob[][] {
   })));
 }
 
-/** Push every assumption to weak and strong, one at a time (PRD E2). */
+/** Push every assumption to weak and strong, one at a time. */
 export function sensitivityJobs(theory: Omit<Theory, 'assumption'>, ordinary: Policy): { assumption: keyof Assumptions; jobs: [PairJob[], PairJob[]] }[] {
   return (Object.keys(ASSUME) as (keyof Assumptions)[]).map(assumption => {
     const [weak, , strong] = theoryJobs({ ...theory, assumption }, ordinary);

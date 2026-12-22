@@ -21,7 +21,7 @@ export function choices(t: Town, d: Day): void {
     else if (kind < 0.72 && p.friends.length) deceive(t, d, p, 0.75 * p.greed + 0.6 * p.poor + 0.2 * mood - 1.15 * moral * 0.85 - deter * 0.55 - 0.42 + noise);
     else if (kind < 0.96) attack(t, d, p, reachable ? v : null, 1.7 * mood + 0.2 * p.griev + 0.25 * p.stress - 1.05 * moral - deter * 0.8 - 0.5 + noise);
     else if (reachable && 0.5 * p.impulse + 0.45 * (1 - p.empathy) + 0.25 * (P.courts ? 0 : 1) - 1.15 * moral * 0.8 - deter - 0.44 + noise > 0) {
-      // Sexual violence: counted, never described and never in the news (PRD 2.8). Impunity matters most.
+      // Sexual violence: counted, never described and never in the news. Impunity matters most.
       t.count.sexual++; d.crime++; d.violent++; p.crimes++;
       v.shock = clamp(v.shock + 0.6); v.health = clamp(v.health - 0.15, 0.05);
       const told = t.r(p.id, 17) < 0.1 + 0.35 * v.legit + (P.courts ? 0.1 : 0);

@@ -1,31 +1,49 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { decree, enter, fine, part, visit } from './help.ts';
 
 /* One shared town on one server, as on the real site, so these tests only ever add to it. */
-const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true }).click(), rule = (page: Page) => page.getByLabel('Make a rule', { exact: true }).and(page.locator('textarea'));
-test('a rule starts spreading at once, and people can be read', async ({ page }, info) => {
-  await page.goto('/'); await expect(page.getByText('aren’t AI')).toBeVisible();
-  const text = `Nobody may whistle after dark (${info.project.name})`; await rule(page).fill(text); await page.getByRole('button', { name: 'Announce it' }).click();
-  await expect(rule(page)).toHaveValue(''); await tab(page, 'Rules'); const law = page.locator('.law', { hasText: text }); await expect(law).toContainText('told by your office'); await expect(law).toContainText(/heard (the speech|it from someone)/, { timeout: 10_000 }); // which comes first is up to the town
-  await tab(page, 'Paper'); await expect(page.locator('.edition').first()).toBeVisible();
-  await tab(page, 'Live'); await expect(page.locator('.voice').first()).toBeVisible(); await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
-  await page.locator('.voice .quiet').first().click(); await expect(page.locator('#who')).toContainText('Every rule they remember');
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Details' });
+
+test('a first visit gets three hints, once', async ({ page }) => {
+  await page.goto('/'); const hint = page.getByRole('complementary', { name: 'A short introduction' }); await expect(hint).toContainText('This is Bellmere'); await fine(page);
+  await hint.getByRole('button', { name: 'Next' }).click(); await expect(hint).toContainText('2 of 3'); await hint.getByRole('button', { name: 'Next' }).click(); await hint.getByRole('button', { name: 'Start' }).click(); await expect(hint).toHaveCount(0); await page.reload(); await expect(page.locator('.map .spot').first()).toBeVisible(); await expect(hint).toHaveCount(0);
 });
-test('a rule says what it changes, and removing it puts that back', async ({ page }, info) => {
-  await page.route('**/api/announce', async r => { await new Promise(f => setTimeout(f, 800)); await r.continue(); }); // a slow server must not pull anyone back to another tab
-  await page.goto('/'); const text = `The tavern is closed (${info.project.name})`; await rule(page).fill(text); await page.getByRole('button', { name: 'Announce it' }).click(); await tab(page, 'Rules');
-  const law = page.locator('.law', { hasText: text }); await expect(law).toContainText('The tavern is closed', { timeout: 10_000 }); await expect(law.locator('.changes li')).toHaveText('The tavern is closed', { timeout: 10_000 });
+test('a rule is checked, announced, spreads and can be taken back', async ({ page }, info) => {
+  await enter(page); const text = `The pub is closed (${info.project.name})`; await decree(page, text); await expect(page.locator('.home')).toBeVisible();
+  await visit(page, 'Rules'); const law = page.locator('.law', { hasText: text }); await expect(law.locator('.changes li')).toHaveText('The pub is closed'); await expect(law).toContainText(/heard (the speech|it from someone)/, { timeout: 15_000 });
   await law.getByRole('button', { name: 'Remove this rule' }).click(); await expect(law).toContainText('removed on day'); await expect(law.getByRole('button', { name: 'Remove this rule' })).toHaveCount(0);
-  await tab(page, 'Numbers'); await expect(page.locator('.trend')).toHaveCount(16); await expect(page.getByRole('rowheader', { name: 'River Way' }).first()).toBeVisible();
+  await visit(page, 'News'); await part(page, 'Newspapers'); await expect(page.locator('.edition').first()).toBeVisible(); await visit(page, 'Government'); await part(page, 'How the town is doing'); await expect(page.locator('.trend')).toHaveCount(15); await expect(page.getByText('you can’t know this')).toBeVisible();
 });
-test('what you are writing is still there after changing tabs and after a reload', async ({ page }) => {
-  await page.goto('/'); await rule(page).fill('Half a though'); for (const t of ['People', 'Paper', 'Rules', 'Live']) { await tab(page, t); await expect(rule(page)).toHaveValue('Half a though'); }
-  await page.reload(); await expect(rule(page)).toHaveValue('Half a though');
+test('a shop tax is collected by a person, reported, and can be looked into', async ({ page }, info) => {
+  await enter(page); await decree(page, `Shops pay a tax of 40% (${info.project.name})`);
+  await visit(page, 'People'); await page.getByRole('searchbox').fill('shopkeeper'); const linked = page.locator('.linked button').first(); // whoever has had a visit has it on their page
+  await expect(async () => { for (let i = 0; i < await page.locator('.everyone .person-card').count(); i++) { await page.locator('.everyone .person-card').nth(i).click(); await page.locator('#who').waitFor(); if (await linked.isVisible().catch(() => false)) return; await page.getByRole('button', { name: 'Back', exact: true }).click(); } throw new Error('no visit yet'); }).toPass({ timeout: 60_000 });
+  await linked.click(); await expect(panel(page)).toContainText('What you were told'); await expect(panel(page)).toContainText('The town got'); await expect(panel(page)).not.toContainText('What really happened'); await fine(page);
+  const check = panel(page).getByRole('button', { name: /Send someone to check/ }); if (await check.isEnabled().catch(() => false)) { await check.click(); await panel(page).getByLabel('Who do you send?').selectOption({ index: 3 }); await panel(page).getByRole('button', { name: 'Send them' }).click(); await expect(panel(page)).toContainText(/is asking around|was sent by you/, { timeout: 15_000 }); await expect(panel(page)).toContainText('was sent by you', { timeout: 60_000 }); }
+  await panel(page).locator('.person-card').first().click(); await expect(panel(page)).toContainText('Talk with'); await page.goBack(); await expect(panel(page)).toContainText('What you were told'); // the browser's own Back works too
+  await panel(page).getByRole('button', { name: 'Close all' }).click(); await expect(panel(page)).toHaveCount(0); await expect(page.getByRole('searchbox')).toHaveValue('shopkeeper');
 });
-test('every tab is accessible and fits the screen', async ({ page }) => {
-  await page.goto('/');
-  for (const scheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme: scheme }); for (const t of ['Live', 'Rules', 'Numbers', 'Paper', 'People']) {
-    await tab(page, t); if (t === 'People') { await page.locator('.folk button').first().click(); await expect(page.locator('#who')).toBeVisible(); }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect((await new AxeBuilder({ page }).analyze()).violations.map(v => v.id + ': ' + v.nodes[0]?.html)).toEqual([]); } }
+test('buildings open, Escape closes, and secrets stay hidden until asked for', async ({ page }) => {
+  await enter(page); await page.locator('.spot', { hasText: 'Market' }).click(); await expect(panel(page).getByRole('heading', { name: 'Market' })).toBeFocused(); await page.keyboard.press('Escape'); await expect(panel(page)).toHaveCount(0);
+  await visit(page, 'People'); await page.locator('.everyone .person-card').first().click(); await expect(panel(page)).toContainText('About'); await expect(panel(page)).not.toContainText('What they are really like'); await page.getByRole('button', { name: 'See everything' }).click(); await expect(panel(page)).toContainText('What they are really like'); await page.getByRole('button', { name: 'See everything' }).click(); await expect(panel(page)).not.toContainText('What they are really like');
+});
+test('with everything visible, an event can be followed back to the decree', async ({ page }, info) => {
+  await enter(page, true); await decree(page, `Every religion except Buddhism is banned (${info.project.name})`); await visit(page, 'People'); const lost = page.locator('.life li', { hasText: /lost their job as faith leader/ }).first();
+  await expect(async () => { if (await panel(page).count()) await page.keyboard.press('Escape'); await page.getByRole('searchbox').fill('out of work'); for (let i = 0; i < await page.locator('.everyone .person-card').count(); i++) { await page.locator('.everyone .person-card').nth(i).click(); await page.locator('#who').waitFor(); await page.getByText('What happened to them').click(); if (await lost.isVisible().catch(() => false)) return; await page.keyboard.press('Escape'); } throw new Error('not found yet'); }).toPass({ timeout: 40_000 });
+  await lost.getByRole('button', { name: 'Why?' }).click(); await expect(panel(page)).toContainText('Your rule'); await expect(panel(page)).toContainText('Who was hurt by it'); await fine(page);
+});
+test('people and the records answer questions, and an answer survives moving about', async ({ page }) => {
+  await enter(page); await visit(page, 'People'); await page.locator('.everyone .person-card').first().click(); await page.locator('.ask input').fill('Are you happy here?'); await page.locator('.ask form button').click(); await visit(page, 'News'); await visit(page, 'People'); await page.locator('.everyone .person-card').first().click(); await expect(page.locator('.ask .turn')).toContainText('Are you happy here?', { timeout: 15_000 }); await expect(page.locator('.ask .turn')).toContainText('no real answer', { timeout: 15_000 }); await expect(page.locator('.ask')).not.toContainText('Doesn’t tell you');
+  await visit(page, 'Town'); await page.getByRole('button', { name: 'Ask about the town' }).click(); await page.getByLabel('Ask a question about the town').fill('Who is out of work?'); await page.getByRole('button', { name: 'Ask', exact: true }).click(); await expect(page.locator('.ask .turn')).toContainText('Who is out of work?', { timeout: 15_000 });
+});
+test('what you are writing is still there after closing, moving about and reloading', async ({ page }) => {
+  await enter(page); const write = async () => { await visit(page, 'Rules'); await page.getByRole('button', { name: 'Write a rule' }).click(); }; await write(); await page.locator('#text').fill('Half a though'); await page.keyboard.press('Escape'); await visit(page, 'People'); await write(); await expect(page.locator('#text')).toHaveValue('Half a though');
+  await page.reload(); await expect(page.locator('#text')).toHaveValue('Half a though'); // the panel is still open as well
+});
+for (const scheme of ['light', 'dark'] as const) test(`every place is accessible and fits the screen, ${scheme}`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: scheme }); await enter(page, scheme === 'dark'); await fine(page);
+  for (const [place, parts] of [['People', ['']], ['Government', ['Who decides', 'How the town is doing']], ['Rules', ['']], ['News', ['What you heard', 'Newspapers', 'Try another way']]] as const) { await visit(page, place); for (const p of parts) { if (p) await part(page, p); await fine(page); } }
+  await visit(page, 'People'); await page.locator('.everyone .person-card').first().click(); await expect(page.locator('#who')).toBeVisible(); for (const d of await page.locator('#who > details > summary').all()) await d.click(); await fine(page);
+  await visit(page, 'Town'); await page.locator('.spot', { hasText: 'Factory' }).click(); await fine(page); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Write a rule' }).click(); await fine(page);
 });
