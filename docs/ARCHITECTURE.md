@@ -34,9 +34,56 @@ A person is sent the shared rules of the world (cached, so cheaper), their chara
 
 `society.ts` holds six real religions and having none, four peoples, four classes and 20 occupations. The peoples and classes are invented. They are dealt out so that even a town of 50 has all of them. Old customs show in who gets which work, and someone from the lowest class may be turned away when looking for it.
 
+## Families
+
+`families.ts` builds a new town household by household: parents, children, grandparents, brothers and sisters. A person only stores their parents, partner and home. `relatives()` works out every other word, such as "aunt", from those.
+
+- **Money and food.** `payer()` finds who pays for a meal: the person, then someone at home, and for a child also relatives elsewhere. Money meant for a child goes to `guardian()`.
+- **Each night** `familyNight()` handles birthdays, school, and children who need a new home. A year is ten days.
+- **Who thinks.** Children under 13 never cost an AI call. The number of people who think in one moment stays the same, so families don't make days longer.
+- **Limits.** The world refuses violence, romance and jail for anyone under 18, whatever a mind or a rule says.
+- **Birth and death** are in `life.ts`. Chance decides when a question comes up ("do you want a baby?"), and the people answer it through `Mind.vote`, one after the other. Only a yes from both counts. The question comes up more often when many say no or when the town gets smaller, so a town stays about the same size.
+- **New people** are added at the end of `people`, so an id never changes its owner. Copies of a town can have different children under the same id, and `comparison()` leaves those out.
+- **Needed jobs** never stay empty for long: `successor()` finds someone.
+- **Older towns** have no `families` or `births` in their first journal line and go on as they were.
+
+Children eat half and work less, so a town has fewer hands for the same number of people. `moreFarmers()` moves workers to the farm when food runs low. Without it, some small towns starved.
+
+## Free will
+
+`free.ts` adds what a small model doesn't do by itself. Left alone, it is too polite: in 947 decisions of one town there was a single theft.
+
+- **Nature.** `trait()` gives six traits. Each is the average of three chance numbers, so most people are near the middle and a few are far out.
+- **Urges.** `urge()` picks a push for about one in three moments, weighted by nature, money, hunger, grudges and who is near. It is added to what the mind reads. The mind follows it or not, and only its answer counts and is written down.
+- **Two-sided acts.** A threat is asked of the victim and then of the robber, through `Mind.vote`. Asking never changes the town, only answers do, because only answers are in the journal.
+- **Results are real.** Money moves, people get hurt, places shut, witnesses remember. An unseen killing is told as "found dead", and the true event stays hidden from the ruler.
+
+## From a wish to what happens
+
+A mind chooses an aim, a way, a target and words. It never chooses the result.
+
+```mermaid
+flowchart LR
+  A[Aim, way, target] --> B{Possible here?}
+  B -->|yes| C[Chance, from reasons]
+  C --> D[Went well, worked, failed or backfired]
+  D --> E[Money, health, trust, places]
+  E --> F[Event, news and memories]
+```
+
+- **`deeds.ts`** handles everything without an action of its own. `weigh()` adds up named reasons, such as strength, trust or being tired, into a chance, and `hash()` draws the result. Each `Outcome` keeps the reasons and every change it made, so the event page can explain it. Accusing someone only convinces the police if the accuser really knows about the crime. Persuading someone only makes them remember the words: what they believe stays their own.
+- **`self.ts`** holds three layers. Nature never changes. Beliefs change only in a `reflect` answer that points to one of the person's own memories, and each change is an event with its cause. The goal changes most often. Every step has something the town can check, and `check()` ticks it off. Without such a thing it takes half days of effort. Looking back costs an AI call, so at most two people do it in one moment, and each about every 12 days, or sooner after something heavy.
+- **`orgs.ts`** is one engine for businesses, unions, parties, gangs, aid groups and clubs: money, leader, members, trust. `choices()` lists what makes sense now, and the leader picks through `Mind.vote`. Strikes, loans and invitations ask each person in turn. Bills, sales, bankruptcy and finding a new leader are plain code.
+- **`deals.ts`** has offers between two people: accept, refuse, or ask for more once. Then the promise falls due, and can be kept or broken, let go or taken to the judge.
+- **`agency.ts`** compares the town before and after each act. An act counts as real only if money, health, work, homes, groups, deals or places are different afterwards. Words and feelings don't count.
+
+**Older towns.** Decisions from before this have no `aim`, so replay treats them the old way. The new parts wake up (`orgs.awake`) with the first decision in the new form.
+
+**An answer that never comes** must not stop the town. Whatever is asked in `next()` has to be settled, put off or dropped when the answer is empty. A test with nonsense answers checks this.
+
 ## What a rule changes
 
-Plain rules that ban or allow a religion are read by fixed code (`readFaiths`), because a small model mixes them up. For the rest a clerk, which is one AI call, reads the ruler's words and picks from a fixed list in `laws.ts`: forbid a religion, close a place, bar a group from work, set a tax, and so on. If a rule only asks people to behave in some way, the list is empty and it is left to people and the police. The town never works from the raw text.
+Plain rules that ban or allow a religion, or are about children, are read by fixed code (`readFaiths`, `readChildren`), because a small model mixes them up. For the rest a clerk, which is one AI call, reads the ruler's words and picks from a fixed list in `laws.ts`: forbid a religion, close a place, bar a group from work, set a tax, and so on. If a rule only asks people to behave in some way, the list is empty and it is left to people and the police. The town never works from the raw text.
 
 The state of the town's rules is worked out afresh from the rules in force each time one is added or removed. So removing a rule puts back taxes, doors and jobs exactly. It does not undo what people did or felt meanwhile: conversions, arrests, grudges and memories stay. The removal is news like any other, and people believe in the old rule until they hear of it.
 

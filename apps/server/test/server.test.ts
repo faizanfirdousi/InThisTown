@@ -15,7 +15,7 @@ import { Keeper } from '../src/keeper.ts';
 import { local } from '../src/local.ts';
 import { nvidia } from '../src/nvidia.ts';
 import { Store } from '../src/store.ts';
-import { personView, townView } from '../src/view.ts';
+import { eventView, personView, townView } from '../src/view.ts';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'town-')), town = { seed: 5, size: 30 }, decree = { text: 'Bread is free on Mondays.', paper: true, speech: false, notice: false };
 const good: Decision = { thought: 'Hm.', feeling: 'calm', say: [], actions: [], day: { morning: 'home', afternoon: 'home', evening: 'home' }, plan: '', people: [], remember: '', importance: 1, passes_on: [], stance: 'none', ruler_private: 5, ruler_public: 5 };
@@ -63,6 +63,12 @@ describe('what the ruler knows', () => {
     const o = { ai: 'demo', budget: null }, some = townView(k, o, false), all = townView(k, o, true), one = personView(k.town, p.id, false)!;
     expect(JSON.stringify([some, one])).not.toMatch(/SECRET THOUGHT|I keep thinking/); expect(some.people[p.id]!.faith).toBe('no known faith'); expect(one.faith).toBe('no known faith'); expect([some.stats.priv, some.people[3]!.priv, one.priv, some.history[2]!.priv]).toEqual([null, null, null, null]); expect(some.laws.every(l => !Object.keys(l.stances).length)).toBe(true);
     expect(all.people[p.id]!.faith).toBe('Islam'); expect(JSON.stringify(k.town.people.map(x => personView(k.town, x.id, false)))).not.toContain('Falls in love'); expect(all.cases.some(c => c.truth)).toBe(true); expect(some.cases.every(c => !c.truth)).toBe(true);
+  });
+  it('knows that a group is there, but not its money, its members’ goals or why things went as they did', () => {
+    const k = new Keeper(new Store(folder()), new DemoMind(), { seed: 5, size: 60 }, 1), t = k.town, o = { ai: 'demo', budget: null }, [a, b, c] = t.residents.filter(p => p.age > 20 && p.job === 'farmer') as [typeof t.people[0], typeof t.people[0], typeof t.people[0]]; t.orgs.awake = true; a.money = 60; t.orgs.open(a, 'Lamp House', 50, 'lamps'); const crew = t.orgs.make('Quiet Crew', 'a gang', b.id); b.groups.push(crew.name); c.groups.push(crew.name); crew.till = 33; t.event('group', `${b.name} started Quiet Crew`, b);
+    t.self.settle(b, { looking_back: 'x', cause: 1, replaces: 1, belief: 'Rules are for others', goal_choice: 'new_goal', goal: 'own the night', why: 'I can', steps: [{ step: 'save coins', needs: 'coins', amount: 400 }] }, { day: 1, text: 'They took my bread', weight: 9 }); t.deeds.act(b, { kind: 'other', aim: 'comfort', way: 'words', target: c.name, amount: 0, detail: 'stay strong' }, c, 'stay strong'); const deed = t.deeds.outcomes[0]!.event;
+    const some = townView(k, o, false), all = townView(k, o, true); expect(some.groups.map(g => [g.name, g.till, g.firm?.profit ?? null])).toEqual([['Lamp House', null, null]]); expect(all.groups.map(g => [g.name, g.till])).toEqual([['Lamp House', 40], ['Quiet Crew', 33]]); expect(JSON.stringify([some, personView(t, b.id, false), personView(t, a.id, false)])).not.toMatch(/Quiet Crew|own the night|Rules are for others/);
+    const full = personView(t, b.id)!; expect(full.goal!.steps[0]).toMatchObject({ amount: 400, done: null, unit: 'coins' }); expect(full.changes[0]!.cause).toBe('They took my bread'); const how = eventView(t, deed)!.how!; expect(how.chance).toBeGreaterThan(0); expect(how.factors.length).toBeGreaterThan(0); t.events[deed]!.told = 0; expect(eventView(t, deed, false)!.how).toBeNull();
   });
   it('previews a decree without touching the town, and announcing it then needs no clerk', async () => {
     let read = 0; const k = new Keeper(new Store(folder()), { think: r => new DemoMind().think(r), write: r => new DemoMind().write(r), answer: r => new DemoMind().answer(r), vote: r => new DemoMind().vote(r), read: r => { read++; return new DemoMind().read(r); } }, { seed: 5, size: 60 }, 1), was = picture(k);

@@ -7,6 +7,7 @@
 | `pnpm demo` | Runs a scripted town, saved in `data-demo/` |
 | `pnpm start` | Builds the page and runs the real town, saved in `data/` |
 | `pnpm ask 3` | Asks three people one question, and prints the answers and the cost |
+| `pnpm experiment 20 60` | Starts 20 towns for each of six conditions, runs 60 days by habit, and compares them |
 | `pnpm typecheck` | Checks types everywhere |
 | `pnpm test` | Unit tests: the town, the server and the Lab |
 | `pnpm test:e2e` | Browser tests |
@@ -24,6 +25,13 @@ There is no build step for the server. Node runs the TypeScript files directly, 
 |---|---|
 | `world.ts` | The town itself: time, money, food, news, what is possible |
 | `people.ts`, `society.ts` | How people are made. Religions, peoples, classes, jobs |
+| `families.ts` | Who belongs to whom, and what makes someone a child |
+| `life.ts` | Couples, babies, adoption, grief, funerals and inheritance |
+| `free.ts` | Nature, sudden urges, robbery, killing, wild acts, goals and things people make |
+| `deeds.ts` | What comes of what someone tries, with the reasons |
+| `self.ts` | Goals with steps, and beliefs that change |
+| `orgs.ts`, `deals.ts` | Groups, businesses, strikes and requests. Deals between two people |
+| `agency.ts` | How much people really change |
 | `mind.ts` | What a mind is asked and must answer, and the instructions all people share |
 | `laws.ts` | What a rule can change, and how rules are read |
 | `forms.ts`, `government.ts` | The choices of government |
@@ -50,7 +58,8 @@ The page is in `apps/web/src/town`, starting at `TownApp.tsx`.
 2. **The world never trusts a mind.** Check every wish against what is possible.
 3. **Hide secrets on the server.** If the ruler can't know it, `view.ts` must leave it out.
 4. **Don't build in a verdict.** A rule changes money, doors and permits. How people take it is up to them.
-5. **Use easy words** in everything people see, and never describe a religion as better or worse.
+5. **Asking changes nothing.** Only answers are in the journal, so `next()` may not touch the town. An empty answer must still move things on.
+6. **Use easy words** in everything people see, and never describe a religion as better or worse.
 
 ## Adding something a rule can change
 
@@ -62,4 +71,4 @@ The page is in `apps/web/src/town`, starting at `TownApp.tsx`.
 
 ## Adding another AI service
 
-Write an adapter that takes the same request as `local.ts` and gives the same kind of answer. Then add it to `PROVIDERS` and `connect()` in `ai.ts`. For something that isn't a language model, implement the `Mind` interface in `mind.ts`. It has five functions: `think`, `write`, `read`, `vote` and `answer`.
+Write an adapter that takes the same request as `local.ts` and gives the same kind of answer. Then add it to `PROVIDERS` and `connect()` in `ai.ts`. For something that isn't a language model, implement the `Mind` interface in `mind.ts`. It has five functions: `think`, `write`, `read`, `vote` and `answer`. A sixth, `reflect`, is optional: without it, people never change their beliefs or plans.

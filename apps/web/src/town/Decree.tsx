@@ -11,6 +11,7 @@ const load = () => { try { return localStorage.getItem(DRAFT) ?? ''; } catch { r
 /** Words that suggest changing who decides, which has its own place. */
 const GOVERN = /\b(elect\w*|council|democra\w*|parliament|independent (court|judge)|(state|government|public|worker)s?[- ]own\w*|nationali\w*|official religion|state religion|compulsory school|free press)\b/i;
 /** The last check, so closing the panel while the clerk reads loses nothing. */
+export const plan = (text: string): void => { const was = unsaved || load(); unsaved = !was || was.includes(text) ? was || text : `${was}\n${text}`; keep(unsaved); }; // adds to what is already being written
 let checked: { text: string; is: Preview } | null = null, unsaved = '';
 
 const Seal = () => <svg className="seal" viewBox="0 0 80 80" width="84" height="84" aria-hidden="true"><path className="wax" d="M40 4c7 0 9 5 15 7s11 2 14 8-1 10 1 16 6 9 4 15-8 8-11 13-5 11-12 12-10-3-16-2-11 5-17 1-5-10-9-14-10-7-9-14 5-9 6-15 0-12 6-16 10-1 15-4 7-7 13-7z" /><circle cx="40" cy="40" r="23" className="ring" /><path className="ring" d="M28 50V36l6 4 6-10 6 10 6-4v14z" /></svg>;

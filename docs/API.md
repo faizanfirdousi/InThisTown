@@ -60,6 +60,7 @@ The web page uses these addresses. There is one town per server, and everyone wh
 | `{"type":"overrule","law":"L2"}` | Ignores the council's no |
 | `{"type":"check","case":1,"id":12}` | Sends someone to look into a report |
 | `{"type":"fine","case":1,"id":12,"amount":10}` | Asks for a fine |
+| `{"type":"reply","petition":1,"yes":true}` | Answers what a group asked for |
 | `{"type":"again","case":1}`, `pardon`, `leave` | Asks again, forgives, or lets it rest |
 
 ### `POST /api/towns`

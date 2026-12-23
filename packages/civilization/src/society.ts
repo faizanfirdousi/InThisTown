@@ -60,12 +60,15 @@ export const TRADES: Record<Job, Trade> = {
 };
 /** Work anyone can start without schooling. */
 export const OPEN_JOBS: Job[] = ['works', 'farmer', 'builder', 'cleaner', 'driver', 'market', 'tavern'];
+/** What to call what someone does. Children have no trade. */
+export const titleOf = (p: { job: Job; age: number }): string => p.age >= 18 ? TRADES[p.job].title : p.job === 'student' ? 'schoolchild' : p.job !== 'none' ? `${TRADES[p.job].title}, still a child` : p.age < 6 ? 'small child' : 'child, not at school';
 export const tradeOf = (job: Job): string => TRADES[job].title;
 /** The group a word in a rule means, or nothing. Matches "the lowest class", "Muslims", "women". */
 export const GENDERS = ['woman', 'man', 'neither a woman nor a man'] as const;
 export function groupOf(word: string): string | undefined {
   const w = word.toLowerCase().trim(); if (!w) return undefined;
   if (/\bwom[ae]n\b|\bfemales?\b/.test(w)) return 'woman'; if (/\bm[ae]n\b|\bmales?\b/.test(w)) return 'man';
+  if (/\bchild(ren)?\b|\bkids?\b|\bteenagers?\b/.test(w)) return 'child';
   const exact = [...FAITHS, ...PEOPLES, ...RANKS].find(k => w.includes(k.name.toLowerCase()))?.name; if (exact) return exact;
   return Object.keys(BELIEVERS).find(f => new RegExp(`\\b${BELIEVERS[f]!.slice(0, -1)}s?\\b`, 'i').test(w)) ?? (/\bislamic\b/.test(w) ? 'Islam' : /\bjewish\b/.test(w) ? 'Judaism' : /\b(no religion|no faith|atheists?)\b/.test(w) ? 'no faith' : undefined);
 }

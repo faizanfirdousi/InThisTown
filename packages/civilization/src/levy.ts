@@ -4,6 +4,7 @@
 import { hash } from '@inthistown/engine';
 import type { Vote } from './mind.ts';
 import type { Resident } from './people.ts';
+import { crowns } from './text.ts';
 import type { Civilization } from './world.ts';
 
 /** `due`: tax not handed over yet. `behind`: evenings in a row without paying off the debt. */
@@ -29,7 +30,7 @@ const REPORT: Record<string, Claim> = { 'report exactly what happened': 'truth',
 const LOOK: Record<string, Look['told']> = { 'tell the ruler what you found': 'truth', 'say you found nothing': 'nothing', 'cover up for them': 'cover' };
 const AGAIN = ['stand by your report', 'tell everything that happened'];
 const pick = (map: Record<string, unknown>, ...codes: string[]) => Object.keys(map).filter(k => codes.includes(map[k] as string));
-const crowns = (n: number) => `${n} ${n === 1 ? 'coin' : 'coins'}`, short = (s: string, n = 260) => s.replace(/\s+/g, ' ').trim().slice(0, n);
+const short = (s: string, n = 260) => s.replace(/\s+/g, ' ').trim().slice(0, n);
 
 export class Levy {
   shops: Shop[] = []; cases: Case[] = []; private t: Civilization;
@@ -43,8 +44,8 @@ export class Levy {
   private open(): void {
     const inn = this.t.residents.filter(p => p.job === 'tavern').sort((a, b) => b.age - a.age || a.id - b.id)[0], seed = this.t.config.seed;
     this.shops = this.shops.filter(s => { const p = this.t.people[s.owner]!; return p.alive && p.here && ['market', 'tavern', 'banker'].includes(p.job); });
-    for (const p of this.t.residents) if ((p.job === 'market' || p.job === 'banker' || p === inn) && !this.shop(p.id) && !(p.job === 'tavern' && this.shops.some(s => s.what === 'pub')))
-      this.shops.push({ owner: p.id, what: p.job === 'tavern' ? 'pub' : p.job === 'banker' ? 'bank' : KINDS[Math.floor(hash(seed, p.id, 31, 0) * KINDS.length)]!, takings: Math.round(24 + hash(seed, p.id, 32, 0) * 40), debt: hash(seed, p.id, 33, 0) < 0.45 ? Math.round(30 + hash(seed, p.id, 34, 0) * 90) : 0, due: 0, warned: 0, behind: 0 });
+    for (const p of this.t.residents) if (!(this.t.orgs.firm(p) && !this.t.orgs.leads(p)) && (p.job === 'market' || p.job === 'banker' || p === inn) && !this.shop(p.id) && !(p.job === 'tavern' && this.shops.some(s => s.what === 'pub')))
+      this.shops.push({ owner: p.id, what: this.t.orgs.leads(p)?.name ?? (p.job === 'tavern' ? 'pub' : p.job === 'banker' ? 'bank' : KINDS[Math.floor(hash(seed, p.id, 31, 0) * KINDS.length)]!), takings: Math.round(24 + hash(seed, p.id, 32, 0) * 40), debt: !this.t.orgs.leads(p) && hash(seed, p.id, 33, 0) < 0.45 ? Math.round(30 + hash(seed, p.id, 34, 0) * 90) : 0, due: 0, warned: 0, behind: 0 });
   }
   /** The tax has begun: the first day's share is due at once. */
   begin(): void { this.open(); const r = this.t.shopTax; if (r) for (const s of this.shops) if (!s.due) s.due = s.takings * r.rate / 100; this.round(); }
@@ -165,7 +166,7 @@ export class Levy {
   /* -------------------------------------------------- what the ruler can do about it */
   refuse(r: CaseRuling): string | null {
     const c = this.cases[r.case - 1]; if (!c || c.stage !== 'done') return 'There is no report on that yet.'; if (c.end && r.type !== 'check') return 'You have already closed this.';
-    if (r.type === 'check') return !this.free(r.id) ? 'They can’t go: they are in jail or no longer in town.' : r.id === c.by || r.id === c.owner ? 'They are part of it. Send someone else.' : c.looks.some(l => l.state !== 'done') ? 'Someone is already looking into it.' : null;
+    if (r.type === 'check') return this.t.people[r.id]!.age < 18 ? 'They are still a child.' : !this.free(r.id) ? 'They can’t go: they are in jail or no longer in town.' : r.id === c.by || r.id === c.owner ? 'They are part of it. Send someone else.' : c.looks.some(l => l.state !== 'done') ? 'Someone is already looking into it.' : null;
     if (r.type === 'again') return c.again ? 'You have already asked them again.' : !this.free(c.by) ? 'They can’t answer now.' : null;
     if (r.type === 'fine') return r.id !== c.by && r.id !== c.owner ? 'They have no part in this.' : !this.t.people[r.id]!.alive || !this.t.people[r.id]!.here ? 'They are no longer in town.' : c.fines.some(f => f.id === r.id) ? 'You have already fined them for this.' : null;
     return null;

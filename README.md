@@ -1,6 +1,6 @@
 # InThisTown
 
-**Rule a small town where every person is an AI.** You write a rule in your own words. The news spreads by paper, speech and gossip, and each person decides for themselves what to do about it. They can obey, lie, protest, steal, help each other or leave.
+**Rule a small town where every person is an AI.** You write a rule in your own words. The news spreads by paper, speech and gossip, and each person decides for themselves what to do about it. They can obey, lie, protest, steal, help each other or leave. They also get sudden urges, and may rob a shop, start a fight, kill, do something wild in public, make something new or choose a big goal for their life. Nobody tells them to: an urge is a push, and each AI person gives in or doesn't. They have parents, children and grandparents in the town, so a rule hits whole families. Couples form, babies are born, old people die, and families mourn and inherit.
 
 It runs on your own computer with a free local model. No account, no API key, no bill.
 
@@ -11,6 +11,8 @@ It runs on your own computer with a free local model. No account, no API key, no
 - **You don't control anyone.** Tax the shops, and an official has to go and collect the money. The owner may pay, lie or offer a bribe. The official may be honest or not.
 - **You get reports, not the truth.** The server leaves out what the ruler can't know, and you can look into what seems strange.
 - **AI decides, code controls.** An AI chooses what a person thinks, says and tries. Fixed code decides what is possible: nobody can spend money they don't have.
+- **People build things you didn't plan.** They open shops, start unions and gangs, lend money, break promises, go on strike and ask you for rules. Each result has reasons you can look up.
+- **Life changes them.** A robbery or a kept promise can change what someone believes. The old belief, the new one and the cause are all written down.
 - **Nothing is lost.** Every decision is saved, so a town can be rebuilt exactly, or copied from any day to see what would have happened with another rule.
 - **No political idea is built in.** You can try councils, elections, shared ownership or one-person rule. None has a hidden bonus or penalty.
 
@@ -116,7 +118,9 @@ An earlier version without AI, called the Lab, is still here in `packages/engine
 
 - A 9B model sometimes misreads rules about money, or says odd things. Use clear numbers and read the Check step.
 - There is no minimum wage yet. Pay can only be changed as a percent of what it is.
-- People have no children or parents in the town, only a line about them.
+- There is no land, housing market or chain of suppliers. Businesses sell to people, not to each other.
+- Rules the town hall carries out itself, such as a closed door, can't be broken. People can only fight or get around rules that other people carry out.
+- Few AI couples want many children, so the town also needs people who move in from outside. They come only when the town gets smaller.
 - The automatic tests use scripted people. They show that the town works, not that the AI people are realistic.
 
 Built with the help of AI coding tools.

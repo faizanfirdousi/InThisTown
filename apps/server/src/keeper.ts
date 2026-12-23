@@ -1,5 +1,5 @@
 import { AUDIENCE, Civilization, HabitMind, JOURNAL_VERSION, MindStopped, RECORDS, VISITOR, after, comparison, cut, formWords, inWords, moment, outlook, passed, records, replay, twoLives } from '@inthistown/civilization';
-import type { Announcement, Answer, CaseRuling, Config, Cut, Form, Mind, Reading, Ruling } from '@inthistown/civilization';
+import type { Announcement, Answer, CaseRuling, Config, Cut, Form, Mind, Reading, Reply, Ruling } from '@inthistown/civilization';
 import { BudgetSpent } from './budget.ts';
 import type { Store } from './store.ts';
 
@@ -29,7 +29,7 @@ export class Keeper {
     if (this.running && !this.busy) { clearTimeout(this.timer); void this.turn(); }
   }
   /** Use the ruler's power over someone. Says why not, if they can't. */
-  rule(r: Ruling | CaseRuling): string | null {
+  rule(r: Ruling | CaseRuling | Reply): string | null {
     const no = this.town.refuse(r); if (no) return no; this.town.rule(r); this.store.append(r); this.changed();
     if (this.running && !this.busy) { clearTimeout(this.timer); void this.turn(); } return null;
   }

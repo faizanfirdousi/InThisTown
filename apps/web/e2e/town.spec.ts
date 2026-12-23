@@ -13,12 +13,13 @@ test('a rule is checked, announced, spreads and can be taken back', async ({ pag
   await enter(page); const text = `The pub is closed (${info.project.name})`; await decree(page, text); await expect(page.locator('.home')).toBeVisible();
   await visit(page, 'Rules'); const law = page.locator('.law', { hasText: text }); await expect(law.locator('.changes li')).toHaveText('The pub is closed'); await expect(law).toContainText(/heard (the speech|it from someone)/, { timeout: 15_000 });
   await law.getByRole('button', { name: 'Remove this rule' }).click(); await expect(law).toContainText('removed on day'); await expect(law.getByRole('button', { name: 'Remove this rule' })).toHaveCount(0);
-  await visit(page, 'News'); await part(page, 'Newspapers'); await expect(page.locator('.edition').first()).toBeVisible(); await visit(page, 'Government'); await part(page, 'How the town is doing'); await expect(page.locator('.trend')).toHaveCount(15); await expect(page.getByText('you can’t know this')).toBeVisible();
+  await visit(page, 'News'); await part(page, 'Newspapers'); await expect(page.locator('.edition').first()).toBeVisible(); await visit(page, 'Government'); await part(page, 'How the town is doing'); await expect(page.locator('.trend')).toHaveCount(16); await expect(page.getByText('you can’t know this')).toBeVisible();
 });
 test('a shop tax is collected by a person, reported, and can be looked into', async ({ page }, info) => {
+  test.setTimeout(240_000); // somebody has to walk to a shop first, and which one is up to the town
   await enter(page); await decree(page, `Shops pay a tax of 40% (${info.project.name})`);
   await visit(page, 'People'); await page.getByRole('searchbox').fill('shopkeeper'); const linked = page.locator('.linked button').first(); // whoever has had a visit has it on their page
-  await expect(async () => { for (let i = 0; i < await page.locator('.everyone .person-card').count(); i++) { await page.locator('.everyone .person-card').nth(i).click(); await page.locator('#who').waitFor(); if (await linked.isVisible().catch(() => false)) return; await page.getByRole('button', { name: 'Back', exact: true }).click(); } throw new Error('no visit yet'); }).toPass({ timeout: 60_000 });
+  await expect(async () => { for (let i = 0; i < await page.locator('.everyone .person-card').count(); i++) { await page.locator('.everyone .person-card').nth(i).click(); await page.locator('#who').waitFor(); if (await linked.isVisible().catch(() => false)) return; await page.getByRole('button', { name: 'Back', exact: true }).click(); } throw new Error('no visit yet'); }).toPass({ timeout: 150_000 });
   await linked.click(); await expect(panel(page)).toContainText('What you were told'); await expect(panel(page)).toContainText('The town got'); await expect(panel(page)).not.toContainText('What really happened'); await fine(page);
   const check = panel(page).getByRole('button', { name: /Send someone to check/ }); if (await check.isEnabled().catch(() => false)) { await check.click(); await panel(page).getByLabel('Who do you send?').selectOption({ index: 3 }); await panel(page).getByRole('button', { name: 'Send them' }).click(); await expect(panel(page)).toContainText(/is asking around|was sent by you/, { timeout: 15_000 }); await expect(panel(page)).toContainText('was sent by you', { timeout: 60_000 }); }
   await panel(page).locator('.person-card').first().click(); await expect(panel(page)).toContainText('Talk with'); await page.goBack(); await expect(panel(page)).toContainText('What you were told'); // the browser's own Back works too
@@ -43,7 +44,15 @@ test('what you are writing is still there after closing, moving about and reload
 });
 for (const scheme of ['light', 'dark'] as const) test(`every place is accessible and fits the screen, ${scheme}`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme }); await enter(page, scheme === 'dark'); await fine(page);
-  for (const [place, parts] of [['People', ['']], ['Government', ['Who decides', 'How the town is doing']], ['Rules', ['']], ['News', ['What you heard', 'Newspapers', 'Try another way']]] as const) { await visit(page, place); for (const p of parts) { if (p) await part(page, p); await fine(page); } }
-  await visit(page, 'People'); await page.locator('.everyone .person-card').first().click(); await expect(page.locator('#who')).toBeVisible(); for (const d of await page.locator('#who > details > summary').all()) await d.click(); await fine(page);
+  for (const [place, parts] of [['People', ['Everyone', 'Groups and shops']], ['Government', ['Who decides', 'How the town is doing']], ['Rules', ['']], ['News', ['What you heard', 'Newspapers', 'Try another way']]] as const) { await visit(page, place); for (const p of parts) { if (p) await part(page, p); await fine(page); } }
+  await visit(page, 'People'); await part(page, 'Everyone'); await page.locator('.everyone .person-card').first().click(); await expect(page.locator('#who')).toBeVisible(); for (const d of await page.locator('#who > details > summary').all()) await d.click(); await fine(page);
   await visit(page, 'Town'); await page.locator('.spot', { hasText: 'Factory' }).click(); await fine(page); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Write a rule' }).click(); await fine(page);
+});
+test('families are shown, and one can go from a child to their parent', async ({ page }) => {
+  await enter(page); await visit(page, 'People'); await page.getByRole('searchbox').fill('schoolchild'); await page.locator('.everyone .person-card').first().click(); const family = panel(page).locator('.family'); await expect(family).toContainText('Parents'); await expect(family).toContainText('same home'); await fine(page);
+  const parent = family.getByRole('button', { name: /(mother|father|parent), same home/ }).first(), name = (await parent.locator('b').textContent())!.split(',')[0]!; await parent.click(); await expect(panel(page).getByRole('heading', { level: 2 })).toContainText(name); await expect(panel(page).locator('.family')).toContainText('Children');
+});
+test('a town tells what happens in families, and says how new towns work', async ({ page }) => {
+  await enter(page); await visit(page, 'Government'); await part(page, 'How the town is doing'); await expect(page.getByText(/Since day 1, \d+ bab(y was|ies were) born/)).toBeVisible(); await fine(page);
+  await page.getByRole('button', { name: 'Reset', exact: true }).click(); await expect(page.getByText(/Babies are born and old people die/)).toBeVisible(); await page.getByRole('button', { name: 'No, keep my town' }).click();
 });

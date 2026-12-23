@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const PLACES = [['town', 'Town'], ['people', 'People'], ['authority', 'Government'], ['decrees', 'Rules'], ['chronicle', 'News']] as const;
 export type Place = typeof PLACES[number][0];
-export type Sheet = { to: 'case' | 'event' | 'person'; id: number } | { to: 'spot'; id: string } | { to: 'decree' } | { to: 'records' };
+export type Sheet = { to: 'case' | 'event' | 'person'; id: number } | { to: 'spot' | 'group'; id: string } | { to: 'decree' } | { to: 'records' };
 interface Nav { place: Place; part: number; stack: Sheet[]; town: string }
 const START: Nav = { place: 'town', part: 0, stack: [], town: '' }, same = (a: Sheet | undefined, b: Sheet) => JSON.stringify(a) === JSON.stringify(b);
 const read = (): Nav => { const s = history.state as Partial<Nav> | null; return s?.place ? { ...START, ...s } : START; };

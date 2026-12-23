@@ -14,13 +14,13 @@ const BACK = ['', '', '', 'M14 34c-3-20 9-27 18-27s21 7 18 27c0 8 1 13 3 17H11c3
 
 const SCARF = ['#7a3b52', '#35586e', '#8a6a2f', '#4d5f3a'];
 /** A simple drawn face. It carries no information of its own: the name is always beside it. */
-export function Face({ p, size = 44 }: { p: { id: number; age: number; gender: string }; size?: number }) {
-  const l = looks(p), top = l.style > 6 ? SCARF[p.id % SCARF.length]! : l.hair;
-  return <svg className="face" viewBox="0 0 64 64" width={size} height={size} aria-hidden="true" focusable="false"><circle className="disc" cx="32" cy="32" r="32" /><g clipPath="url(#facecut)">
+export function Face({ p, size = 44 }: { p: { id: number; age: number; gender: string; root?: number }; size?: number }) {
+  const l = looks(p), young = p.age < 13, eye = young ? 2.4 : 1.8, top = l.style > 6 ? SCARF[p.id % SCARF.length]! : l.hair;
+  return <svg className="face" viewBox="0 0 64 64" width={size} height={size} aria-hidden="true" focusable="false"><circle className="disc" cx="32" cy="32" r="32" /><g clipPath="url(#facecut)"><g transform={young ? 'translate(5.8 9.5) scale(.82)' : undefined}>
     {BACK[l.style] && <path d={BACK[l.style]} fill={top} />}<path d="M8 66c1-13 11-18 24-18s23 5 24 18z" fill={l.clothes} /><path d="M27 42h10v8c-2 4-8 4-10 0z" fill={l.skin} /><path d="M27 45c3 3 7 3 10 0v2c-3 3-7 3-10 0z" fill="#0003" />
     <ellipse cx="32" cy="31" rx="14" ry="16.5" fill={l.skin} />{l.beard && <path d="M18 33c1 13 7 17 14 17s13-4 14-17c-3 6-6 7-9 6-3-1-7-1-10 0-3 1-6 0-9-6z" fill={l.hair} />}<path d={HAIR[l.style]} fill={top} />
-    <circle cx="26.5" cy="32" r="1.8" fill="#201a18" /><circle cx="37.5" cy="32" r="1.8" fill="#201a18" />{l.glasses && <g fill="none" stroke="#2c2a2a" strokeWidth="1.4"><circle cx="26.5" cy="32" r="4.6" /><circle cx="37.5" cy="32" r="4.6" /><path d="M31 32h2" /></g>}
-    <path d={['M28 41c2 1.6 6 1.6 8 0', 'M28.5 41.4h7', 'M28 41.8c2.5-1 5.5-1 8 0'][l.mouth]} fill="none" stroke="#5a2b22" strokeWidth="1.6" strokeLinecap="round" /></g></svg>;
+    <circle cx="26.5" cy="32" r={eye} fill="#201a18" /><circle cx="37.5" cy="32" r={eye} fill="#201a18" />{young && <g fill="#c2452d" opacity=".22"><circle cx="23" cy="38" r="3" /><circle cx="41" cy="38" r="3" /></g>}{l.glasses && <g fill="none" stroke="#2c2a2a" strokeWidth="1.4"><circle cx="26.5" cy="32" r="4.6" /><circle cx="37.5" cy="32" r="4.6" /><path d="M31 32h2" /></g>}
+    <path d={['M28 41c2 1.6 6 1.6 8 0', 'M28.5 41.4h7', 'M28 41.8c2.5-1 5.5-1 8 0'][l.mouth]} fill="none" stroke="#5a2b22" strokeWidth="1.6" strokeLinecap="round" /></g></g></svg>;
 }
 /** Needed once on the page. */
 export const FaceCut = () => <svg className="hide" aria-hidden="true" focusable="false"><defs><clipPath id="facecut"><circle cx="32" cy="32" r="32" /></clipPath></defs></svg>;

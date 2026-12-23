@@ -5,6 +5,7 @@ import { Decree, Records } from './Decree.tsx';
 import { FaceCut } from './Face.tsx';
 import { Government } from './Government.tsx';
 import { Home } from './Home.tsx';
+import { Groups, OneGroup } from './Groups.tsx';
 import { Heard, Live, Trace } from './Live.tsx';
 import type { Go } from './Live.tsx';
 import { Numbers } from './Numbers.tsx';
@@ -20,7 +21,7 @@ import type { Moves, Place, Sheet } from './nav.ts';
 
 const SLOT = ['Morning', 'Afternoon', 'Evening'], one = (x: number) => x.toLocaleString('en', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const ICON: Record<Place, string> = { town: 'M3 11 12 4l9 7M5.5 9.5V20h13V9.5M10 20v-6h4v6', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.3-4 3-6 6.5-6s6.2 2 6.5 6M16 11a3 3 0 1 0-1-5.8M17.5 14.5c2.5.4 3.8 2.3 4 5.5', authority: 'M4 9l8-5 8 5zM6 9v8M10 9v8M14 9v8M18 9v8M3.5 20h17M5 17h14', decrees: 'M6 3h10l3 3v15H6zM9 9h7M9 13h7M9 17h4', chronicle: 'M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14' };
-const PARTS: Partial<Record<Place, string[]>> = { authority: ['Who decides', 'How the town is doing'], chronicle: ['What you heard', 'Newspapers', 'Try another way'] };
+const PARTS: Partial<Record<Place, string[]>> = { people: ['Everyone', 'Groups and shops'], authority: ['Who decides', 'How the town is doing'], chronicle: ['What you heard', 'Newspapers', 'Try another way'] };
 
 function Key({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState(''), [error, setError] = useState('');
@@ -33,6 +34,7 @@ function Reset({ onDone }: { onDone: () => void }) {
   const [size, setSize] = useState(60), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   return <section className="drawer" aria-label="Reset"><p><b>Start again from day 1?</b> You get new people and no rules. Your town now is saved. You can open it again in News, under Try another way.</p>
     <div className="ctl"><label htmlFor="size">How many people</label><output htmlFor="size">{size}</output><input id="size" type="range" min={30} max={120} step={10} value={size} onChange={e => setSize(+e.target.value)} /></div>
+    <p className="soft">People live in families, and about one in four is a child. Babies are born and old people die. Ten days in the town are one year of life.</p>
     <div className="row"><button className="go" disabled={busy} onClick={async () => { setBusy(true); const bad = await send('api/control', { do: 'new', size }); setBusy(false); if (bad) setError(bad); else onDone(); }}>{busy ? 'Starting' : 'Yes, start again'}</button><button onClick={onDone}>No, keep my town</button></div>{error && <p className="error" role="alert">{error}</p>}</section>;
 }
 function Forward({ onDone }: { onDone: () => void }) {
@@ -80,12 +82,12 @@ export function TownApp() {
   useEffect(() => { if (nav.place !== 'town') document.getElementById('place')?.scrollTo?.({ top: 0 }); scrollTo({ top: 0 }); }, [nav.place, nav.part]);
   if (!town) return <main className="opening"><p role="status">{lost ? 'The town’s server can’t be reached. Trying again.' : 'Opening the town'}</p></main>;
   const rules = town.open || ruler, top = nav.stack.at(-1), parts = PARTS[nav.place], part = parts?.[nav.part] ? nav.part : 0, name = PLACES.find(p => p[0] === nav.place)![1], urgent = town.developments.filter(d => d.urgent).length;
-  const go: Go = { person: id => nav.open({ to: 'person', id }), event: id => nav.open({ to: 'event', id }), rules: () => nav.visit('decrees'), government: () => nav.visit('authority') };
+  const go: Go = { person: id => nav.open({ to: 'person', id }), event: id => nav.open({ to: 'event', id }), rules: () => nav.visit('decrees'), government: () => nav.visit('authority'), group: id => nav.open({ to: 'group', id }), write: () => nav.open({ to: 'decree' }) };
   const write = rules && <button className="go write" onClick={() => nav.open({ to: 'decree' })}>Write a rule</button>;
   return <div className={'shell at-' + nav.place + (top ? ' opened' : '')}><FaceCut /><Top town={town} lost={lost} ruler={rules} setRuler={() => setRuler(true)} />
     <nav className="places" aria-label="Places">{PLACES.map(([id, n]) => <button key={id} aria-current={nav.place === id ? 'page' : undefined} onClick={() => nav.visit(id)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d={ICON[id]} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" /></svg>{n}{id === 'town' && urgent > 0 && nav.place !== 'town' && <i className="num" aria-label={`, ${urgent} waiting for you`}>{urgent}</i>}</button>)}</nav>
     <main id="place">{nav.place === 'town' ? <Home key={town.open_town} town={town} ruler={rules} nav={nav} /> : <div className="page" key={nav.place + part}><div className="page-top"><h2>{name}</h2>{nav.place === 'decrees' && write}</div>
       {parts && <div className="parts-nav" role="group" aria-label={name}>{parts.map((n, i) => <button key={n} aria-pressed={i === part} onClick={() => nav.visit(nav.place, i)}>{n}</button>)}</div>}
-      {nav.place === 'people' && <People town={town} go={go} />}{nav.place === 'authority' && (part === 0 ? <Government town={town} ruler={rules} go={go} /> : <Position town={town} />)}{nav.place === 'decrees' && <Rules town={town} ruler={rules} onPick={go.person} />}{nav.place === 'chronicle' && (part === 0 ? town.all ? <Live town={town} go={go} /> : <Heard town={town} go={go} /> : part === 1 ? <Paper town={town} /> : <WhatIf town={town} ruler={rules} />)}</div>}</main>
-    {top && <Panel sheet={top} nav={nav}>{top.to === 'person' ? <OnePerson id={top.id} town={town} ruler={rules} go={go} nav={nav} /> : top.to === 'event' ? <Trace id={top.id} town={town} go={go} /> : top.to === 'case' ? <Case id={top.id} town={town} ruler={rules} nav={nav} /> : top.to === 'spot' ? <Spot id={top.id} town={town} nav={nav} /> : top.to === 'decree' ? rules && <Decree town={town} nav={nav} /> : <Records />}</Panel>}</div>;
+      {nav.place === 'people' && (part === 0 ? <People town={town} go={go} /> : <Groups town={town} go={go} />)}{nav.place === 'authority' && (part === 0 ? <Government town={town} ruler={rules} go={go} /> : <Position town={town} />)}{nav.place === 'decrees' && <Rules town={town} ruler={rules} onPick={go.person} />}{nav.place === 'chronicle' && (part === 0 ? town.all ? <Live town={town} go={go} /> : <Heard town={town} go={go} /> : part === 1 ? <Paper town={town} /> : <WhatIf town={town} ruler={rules} />)}</div>}</main>
+    {top && <Panel sheet={top} nav={nav}>{top.to === 'person' ? <OnePerson id={top.id} town={town} ruler={rules} go={go} nav={nav} /> : top.to === 'event' ? <Trace id={top.id} town={town} ruler={rules} go={go} /> : top.to === 'group' ? <OneGroup name={top.id} town={town} go={go} /> : top.to === 'case' ? <Case id={top.id} town={town} ruler={rules} nav={nav} /> : top.to === 'spot' ? <Spot id={top.id} town={town} nav={nav} go={go} /> : top.to === 'decree' ? rules && <Decree town={town} nav={nav} /> : <Records />}</Panel>}</div>;
 }

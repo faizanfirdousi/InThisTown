@@ -5,7 +5,7 @@ import type { Client } from './ai.ts';
 /** Small models ramble, so lists are kept short while the answer is being written. */
 function short(schema: unknown, name = ''): unknown {
   if (Array.isArray(schema)) return schema.map(s => short(s)); if (!schema || typeof schema !== 'object') return schema;
-  const o = Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, short(v, k)])); return o.type === 'array' ? { ...o, maxItems: name === 'measures' ? 4 : 1 } : o;
+  const o = Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, short(v, k)])); return o.type === 'array' ? { ...o, maxItems: name === 'measures' ? 4 : name === 'steps' ? 3 : 1 } : o;
 }
 
 /** A model on this computer, through Ollama: free, private, and as good as the computer allows.

@@ -24,8 +24,8 @@ const Announce = z.strictObject({
 });
 const Control = z.discriminatedUnion('do', [z.strictObject({ do: z.enum(['play', 'pause', 'moment', 'check']) }), z.strictObject({ do: z.literal('fast'), days: z.number().int().min(1).max(30) }), z.strictObject({ do: z.literal('new'), size: z.number().int().min(10).max(300) })]);
 const Ask = z.strictObject({ id: z.number().int().min(0).nullable(), question: z.string().trim().min(2).max(400), before: z.array(z.strictObject({ question: z.string().max(400), answer: z.string().max(1500) })).max(4), all: z.boolean().optional() });
-const number = z.number().int().min(1).max(99_999), person = z.number().int().min(0).max(999), Rule = z.discriminatedUnion('type', [z.strictObject({ type: z.literal('appoint'), office: z.enum(OFFICES), id: person, out: person.or(z.literal(-1)) }), z.strictObject({ type: z.literal('jail'), id: person, days: z.number().int().min(0).max(60) }), z.strictObject({ type: z.literal('overrule'), law: z.string().regex(/^L\d{1,4}$/) }),
-  z.strictObject({ type: z.literal('check'), case: number, id: person }), z.strictObject({ type: z.literal('fine'), case: number, id: person, amount: z.number().int().min(1).max(200) }), z.strictObject({ type: z.enum(['again', 'pardon', 'leave']), case: number })]);
+const number = z.number().int().min(1).max(99_999), person = z.number().int().min(0).max(9999), Rule = z.discriminatedUnion('type', [z.strictObject({ type: z.literal('appoint'), office: z.enum(OFFICES), id: person, out: person.or(z.literal(-1)) }), z.strictObject({ type: z.literal('jail'), id: person, days: z.number().int().min(0).max(60) }), z.strictObject({ type: z.literal('overrule'), law: z.string().regex(/^L\d{1,4}$/) }),
+  z.strictObject({ type: z.literal('check'), case: number, id: person }), z.strictObject({ type: z.literal('fine'), case: number, id: person, amount: z.number().int().min(1).max(200) }), z.strictObject({ type: z.literal('reply'), petition: number, yes: z.boolean() }), z.strictObject({ type: z.enum(['again', 'pardon', 'leave']), case: number })]);
 const Draft = z.strictObject({ text: z.string().trim().min(3).max(1000), form: Reform.optional() });
 const townId = z.string().regex(/^(main|t\d{1,4})$/), Towns = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('copy'), name: z.string().trim().min(1).max(60), to: z.discriminatedUnion('at', [z.strictObject({ at: z.literal('now') }), z.strictObject({ at: z.literal('law'), law: z.string().regex(/^L\d{1,4}$/) }), z.strictObject({ at: z.literal('day'), day: z.number().int().min(1).max(99_999) })]) }),
@@ -79,7 +79,7 @@ export function serve(o: ServerOptions): Server {
     } else {
       const c = Control.safeParse(input); if (!c.success) return json(r, 400, { error: 'That can’t be done. A town has 10 to 300 people, and fast forward takes 1 to 30 days.' });
       if (c.data.do === 'play') keeper.play(); else if (c.data.do === 'pause') keeper.pause(); else if (c.data.do === 'moment') void keeper.moment().catch(() => {});
-      else if (c.data.do === 'fast') void keeper.fast(c.data.days); else if (c.data.do === 'new') await keeper.replace({ seed: Math.floor(Math.random() * 1e6), size: c.data.size, ...(keeper.town.config.focus ? { focus: keeper.town.config.focus } : {}) });
+      else if (c.data.do === 'fast') void keeper.fast(c.data.days); else if (c.data.do === 'new') await keeper.replace({ seed: Math.floor(Math.random() * 1e6), size: c.data.size, families: true, births: true, ...(keeper.town.config.focus ? { focus: keeper.town.config.focus } : {}) });
     }
     json(r, 200, { ok: true });
   }
@@ -102,11 +102,11 @@ export function serve(o: ServerOptions): Server {
         if (kept.tag !== tag) { kept.tag = tag; kept.body = gzipSync(JSON.stringify({ ...townView(keeper, { ai: o.ai, budget: o.budget && { used: o.budget.used, limit: o.budget.limit } }, all), open: key === null })); }
         r.writeHead(200, { ...SECURITY, 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store' }); return void r.end(kept.body);
       }
-      const someone = /^\/api\/person\/(\d{1,3})$/.exec(path);
+      const someone = /^\/api\/person\/(\d{1,4})$/.exec(path);
       if (someone) { const p = personView(keeper.town, Number(someone[1]), all); return p ? json(r, 200, p) : json(r, 404, { error: 'Nobody by that number' }); }
       const event = /^\/api\/event\/(\d{1,7})$/.exec(path);
       if (event) { const e = eventView(keeper.town, Number(event[1]), all); return e ? json(r, 200, e) : json(r, 404, { error: 'That didn’t happen here.' }); }
-      const pair = /^\/api\/compare\/(main|t\d{1,4})(?:\/(\d{1,3}))?$/.exec(path);
+      const pair = /^\/api\/compare\/(main|t\d{1,4})(?:\/(\d{1,4}))?$/.exec(path);
       if (pair) { const x = pair[2] === undefined ? keeper.compare(pair[1]!, all) : keeper.lives(pair[1]!, Number(pair[2]), all); return x ? json(r, 200, x) : json(r, 404, { error: 'These two towns can’t be compared.' }); }
       if (path === '/api/changes') {
         if (watchers.size >= MAX_WATCHERS) return json(r, 503, { error: 'Too many people are watching. Try again soon.' });

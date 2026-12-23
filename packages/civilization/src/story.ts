@@ -12,7 +12,7 @@ import type { Civilization, Kind, TownEvent, Voice } from './world.ts';
 export interface Moment { n: number; day: number; slot: number; who: number; words: string; to: string; thought: string; feeling: string; stance: Stance | ''; does: { id: number; text: string }[] }
 export interface Story { id: number; title: string; /** The event to open when someone asks why. */ event: number; law: string; people: number[]; moments: Moment[]; earlier: number }
 
-const DRAMA: Partial<Record<Kind, number>> = { crime: 10, police: 10, life: 9, protest: 8, faith: 8, group: 6, stance: 4, tie: 5, vote: 7, tax: 8, report: 6, deed: 2, say: 1 };
+const DRAMA: Partial<Record<Kind, number>> = { crime: 10, police: 10, life: 9, protest: 8, faith: 8, group: 6, stance: 4, tie: 5, vote: 7, tax: 8, report: 6, deed: 2, say: 1, scene: 8, org: 6, strike: 9, deal: 4, goal: 3, belief: 7 };
 /** News everyone gets. It starts stories, but joining on it would make the whole town one story. */
 const PUBLIC = new Set<Kind>(['decree', 'speech', 'paper', 'change', 'fall', 'council']);
 const drama = (e: TownEvent) => e.kind === 'stance' ? (/fight/.test(e.text) ? 6 : /secretly/.test(e.text) ? 5 : 2) : DRAMA[e.kind] ?? 0;

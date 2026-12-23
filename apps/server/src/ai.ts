@@ -2,7 +2,7 @@ import AnthropicAws from '@anthropic-ai/aws-sdk';
 import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { Answer, CLERK, Decision, MindStopped, Reading, WORLD_RULES, Writing, readFaiths } from '@inthistown/civilization';
+import { Answer, CLERK, Decision, MindStopped, Reading, Reflection, WORLD_RULES, Writing, readChildren, readFaiths } from '@inthistown/civilization';
 import type { AskRequest, Mind, ThinkRequest, Vote, VoteRequest, WriteRequest } from '@inthistown/civilization';
 import { z } from 'zod';
 import type { ZodType } from 'zod';
@@ -38,11 +38,11 @@ export const defaultModel = (provider: Provider): string => provider === 'local'
 export const nameAt = (provider: Provider, model: string): string => provider === 'bedrock' && model.startsWith('claude-') ? 'global.anthropic.' + model : model;
 
 const MAX_TOKENS = 4000, WARM_MS = 4 * 60_000;
-const decision = zodOutputFormat(Decision), writing = zodOutputFormat(Writing), reading = zodOutputFormat(Reading), answer = zodOutputFormat(Answer);
+const decision = zodOutputFormat(Decision), writing = zodOutputFormat(Writing), reading = zodOutputFormat(Reading), answer = zodOutputFormat(Answer), reflection = zodOutputFormat(Reflection);
 const ballot = (options: string[]) => z.object({ reason: z.string().describe('Why, in your own words, in one sentence'), choice: z.enum(options as [string, ...string[]]) });
 /** For a choice that comes with words of its own: weigh it, choose, then say something that fits. */
 const deed = (options: string[], say: string) => z.object({ weighing: z.string().describe('What speaks for and against it, for someone like you, in one sentence'), choice: z.enum(options as [string, ...string[]]), words: z.string().describe(say) });
-type Format = ReturnType<typeof zodOutputFormat<ReturnType<typeof deed>>> | ReturnType<typeof zodOutputFormat<ReturnType<typeof ballot>>> | typeof decision | typeof writing | typeof reading | typeof answer;
+type Format = ReturnType<typeof zodOutputFormat<ReturnType<typeof deed>>> | ReturnType<typeof zodOutputFormat<ReturnType<typeof ballot>>> | typeof decision | typeof writing | typeof reading | typeof answer | typeof reflection;
 
 /** Every resident's mind is its own call to the AI, with only that person's character, memories and knowledge. */
 export class AiMind implements Mind {
@@ -54,8 +54,9 @@ export class AiMind implements Mind {
     this.client = client; this.o = options; this.price = price;
   }
   think(r: ThinkRequest): Promise<Decision> { return this.ask(r.persona, r.now, Decision, decision); }
+  reflect(r: ThinkRequest): Promise<Reflection> { return this.ask(r.persona, r.now, Reflection, reflection); }
   write(r: WriteRequest): Promise<Writing> { return this.ask(r.persona, r.task, Writing, writing); }
-  async read(rule: string): Promise<Reading> { const plain = readFaiths(rule); if (plain) return { measures: plain };
+  async read(rule: string): Promise<Reading> { const plain = readFaiths(rule) ?? readChildren(rule); if (plain) return { measures: plain };
     const r = await this.ask(CLERK, `The ruler’s new rule: “${rule}”\n\nWhat does it change in practice?`, Reading, reading); // a rule about where people may go isn't a ban on every other religion
     return /\b(religions?|faiths?)\b/i.test(rule) ? r : { measures: r.measures.filter(m => m.kind !== 'only_faith') }; }
   async vote(r: VoteRequest): Promise<Vote> {

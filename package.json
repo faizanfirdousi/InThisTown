@@ -17,6 +17,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @inthistown/web test:e2e",
+    "experiment": "node packages/civilization/scripts/experiment.ts",
     "patterns": "node packages/engine/scripts/patterns.ts",
     "check": "pnpm typecheck && pnpm test && pnpm test:e2e"
   }
